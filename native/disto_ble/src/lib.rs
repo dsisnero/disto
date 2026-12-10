@@ -18,18 +18,19 @@
 
 use btleplug::api::{
     Central, CharPropFlags, Characteristic, Manager as _, Peripheral as _, PeripheralProperties,
-    ScanFilter, WriteType,
+    RetrievePeripheralsOptions, ScanFilter, WriteType,
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::StreamExt;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, CStr, CString};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
+use uuid::Uuid;
 
 /// Status codes are negative so `0` always means success.
 const OK: i32 = 0;
@@ -95,7 +96,7 @@ fn adapter() -> Result<Adapter, String> {
         let manager = Manager::new().await.map_err(|e| e.to_string())?;
         let mut adapters = manager.adapters().await.map_err(|e| e.to_string())?;
         if adapters.is_empty() {
-            return Err("no Bluetooth adapter found".to_string());
+            return Err(no_adapter_hint().to_string());
         }
         Ok::<_, String>((manager, adapters.remove(0)))
     })?;
@@ -105,9 +106,67 @@ fn adapter() -> Result<Adapter, String> {
     Ok(adapter)
 }
 
+/// Distinguish "Bluetooth is off / access denied" from "no hardware". macOS
+/// gates CoreBluetooth behind a per-host-app privacy prompt, so an empty
+/// adapter list almost always means the terminal was never granted access.
+fn no_adapter_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "no Bluetooth adapter found: turn Bluetooth on and allow this terminal in \
+         System Settings > Privacy & Security > Bluetooth"
+    } else {
+        "no Bluetooth adapter found"
+    }
+}
+
 fn registry() -> &'static Mutex<HashMap<String, Peripheral>> {
     static REGISTRY: OnceLock<Mutex<HashMap<String, Peripheral>>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The Leica vendor service every DISTO advertises.
+const DISTO_SERVICE: &str = "3ab10100-f831-4395-b29d-570977d5bf94";
+/// Bluetooth SIG HID service. macOS bonds the DISTO as a Bluetooth keyboard and
+/// keeps that link open, which stops the device from advertising at all. The
+/// second selector lets us find it in the OS's connected-peripheral list.
+const HID_SERVICE: &str = "00001812-0000-1000-8000-00805f9b34fb";
+
+/// Peripherals the operating system is already connected to (macOS
+/// `retrieveConnectedPeripheralsWithServices`; not supported elsewhere, where
+/// this returns an empty list).
+fn retrieve_connected(adapter: &Adapter, rt: &Runtime) -> Vec<Peripheral> {
+    let mut found = Vec::new();
+    for service in [DISTO_SERVICE, HID_SERVICE] {
+        let Ok(uuid) = Uuid::parse_str(service) else {
+            continue;
+        };
+        let options = RetrievePeripheralsOptions {
+            identifiers: None,
+            services: Some(vec![uuid]),
+        };
+        if let Ok(peripherals) = rt.block_on(adapter.retrieve_peripherals(options)) {
+            found.extend(peripherals);
+        }
+    }
+    found
+}
+
+/// Whether a peripheral looks like a DISTO: a "DISTO" name or the Leica
+/// vendor service. Used to filter retrieved devices so a HID selector does not
+/// drag in the user's mouse and keyboard.
+fn looks_like_disto(properties: Option<&PeripheralProperties>) -> bool {
+    let Some(properties) = properties else {
+        return false;
+    };
+    let name = properties
+        .local_name
+        .as_deref()
+        .or(properties.advertisement_name.as_deref())
+        .unwrap_or_default();
+    name.to_ascii_uppercase().contains("DISTO")
+        || properties
+            .services
+            .iter()
+            .any(|service| service.to_string() == DISTO_SERVICE)
 }
 
 fn platform_id(peripheral: &Peripheral) -> String {
@@ -187,9 +246,23 @@ fn copy_out(text: &str, buffer: *mut u8, cap: usize) -> usize {
 
 fn build_devices() -> Result<String, String> {
     let adapter = adapter()?;
-    let peripherals = runtime()
+    let rt = runtime();
+    let mut peripherals = rt
         .block_on(adapter.peripherals())
         .map_err(|e| format!("list devices: {e}"))?;
+
+    // macOS may hold the link itself (the DISTO is a bonded HID keyboard), in
+    // which case it never advertises and only shows up here.
+    let mut seen: HashSet<String> = peripherals.iter().map(platform_id).collect();
+    for peripheral in retrieve_connected(&adapter, rt) {
+        if !seen.insert(platform_id(&peripheral)) {
+            continue;
+        }
+        let properties = rt.block_on(peripheral.properties()).ok().flatten();
+        if looks_like_disto(properties.as_ref()) {
+            peripherals.push(peripheral);
+        }
+    }
 
     let mut out = String::new();
     for peripheral in peripherals {
@@ -240,6 +313,20 @@ fn find_device(device_id: &str, timeout: Duration) -> Result<Peripheral, String>
 
     let adapter = adapter()?;
     let rt = runtime();
+
+    // Attach to an OS-held link first. On macOS a bonded DISTO is connected as
+    // a HID keyboard and never advertises, so scanning would always time out.
+    for peripheral in retrieve_connected(&adapter, rt) {
+        let properties = rt.block_on(peripheral.properties()).ok().flatten();
+        let key = device_key(&peripheral, properties.as_ref());
+        if key.eq_ignore_ascii_case(&wanted)
+            || platform_id(&peripheral).eq_ignore_ascii_case(&wanted)
+        {
+            remember(&peripheral, properties.as_ref());
+            return Ok(peripheral);
+        }
+    }
+
     let _ = rt.block_on(adapter.start_scan(ScanFilter::default()));
     let deadline = Instant::now() + timeout;
 

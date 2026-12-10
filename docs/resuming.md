@@ -5,34 +5,48 @@ back to a known-good state.
 
 ## Where we are
 
-- **Current focus:** Linux BlueZ transport (working) plus a cross-platform
-  btleplug transport (`native/disto_ble`, working on Linux). Verified BLE app
-  mode: discovery, bonding, `raiseEvent` triggering, fiber/channel auto-connect,
-  unit/precision formatting, command catalogue and local web UI.
+- **Current focus:** device-neutral public API plus a verified macOS path.
+  `Disto.open` / `Disto::Session` hide the transport (BlueZ vs CoreBluetooth),
+  identifier format (MAC vs UUID), device dialect (`Disto::Profile`) and packet
+  layout (`Disto::Reading`). Hardware-verified on macOS 27.0.1 arm64 with the
+  X4-1 unit: `scan`, `info`, `probe`, `measure`, `stream` and `make example`.
 - **Next up:**
-  1. Identify the effects of accepted `raiseEvent 0–3` and `14–29` (laser on/off,
+  1. Re-verify on Linux (BlueZ) after the API change and the new startup order
+     (`raiseEvent 300` then `100`): `make lint test build`, then `bin/disto
+     info --auto` and `bin/disto measure --auto` with the same unit.
+  2. Test the legacy (D-series) dialect on real hardware. It is currently
+     implemented from FablabPPR/leica-disto-transfer (`g`/`gi`/`iv`/`o`/`p`,
+     bare ASCII on `0109`) and only covered by fake-transport specs.
+  3. Identify the effects of accepted `raiseEvent 0–3` and `14–29` (laser on/off,
      tracking, keys?) and add named commands. `raiseEvent 13` drops the link.
      The SDK names only 10/100/200/300; the newer event UUIDs `0130`/`0131`
-     (`DS_KEY_EVENT`/`DS_GENERAL_EVENTS`) are not exposed by the X4-1.
+     (`DS_KEY_EVENT`/`DS_GENERAL_EVENTS`) are not exposed by this unit.
      `d2relay` shows X3 needs `raiseEvent 100` to enable reporting, uses `10`
      to measure, and treats `12` as harmful; X4 accepts `11`/`12` and rejects
-     the X3 keepalive `400`. Laser control is still unresolved.
-  2. Broadcast measurements to multiple web/SSE clients instead of competing
+     the X3 keepalive `400`. Remote laser control is still unresolved for the
+     X-series (only the D-series `o`/`p` letters are documented).
+  4. Move `Disto::Auto` and the web UI onto `Disto::Session` so `auto`/`serve`
+     also get dialect detection without duplicating startup logic.
+  5. Broadcast measurements to multiple web/SSE clients instead of competing
      consumers.
-  3. Test `Disto::Transport::Btleplug` on macOS (CoreBluetooth) and Windows
-     (WinRT): `make native && make build-btleplug`, then `scan`/`info`.
-  4. Add auto/web specs backed by a fake transport.
-  5. Package the btleplug build: bundle `libdisto_ble` (or switch to the
+  6. Test `Disto::Transport::Btleplug` on Windows (WinRT): `make native &&
+     make build-btleplug`, then `scan`/`info`.
+  7. Package the btleplug build: bundle `libdisto_ble` (or switch to the
      `staticlib` output) so `bin/disto-btleplug` does not depend on the cargo
-     target directory.
-- **Known good state:** `make lint`, `make test` (34 examples), `make build`,
-  `make native`, `make build-btleplug` and `make test-btleplug` pass. Firmware
-  `1.2.1.49` was observed during development; the user later updated to the
-  latest release, so re-check with
-  `bin/disto cmd <address> "getSoftwareVersion app"`.
-- **Device notes:** the X4-1 needs a bond (`AUTH ENCRYPT`); commands are ASCII +
-  CRLF on characteristic `0120`, replies on `0121`/`0122`, measurements on
-  `010d`. See `LEICA.md`.
+     target directory. The install name is now `@rpath`-based, so only the rpath
+     and the dylib location need deciding.
+- **Known good state:** `make lint`, `make test` (76 examples), `make build`,
+  `make native`, `make build-btleplug`, `make test-btleplug`, `make macos` and
+  `make example` pass on macOS 27.0.1 (arm64) after `make clean-native`; the
+  Linux gates last passed before the session-API change, so re-run them.
+- **Device notes:** the unit is a DISTO X4-1, but the **latest firmware reports
+  `X3-1` on `010c`** and exposes only the X3 GATT table (`010c`, `010d`,
+  `010f`, `0110`–`0112`, `0120`–`0122`; no `0101`–`0109`). It needs the OS bond
+  on macOS (which also keeps a HID link open — the bridge attaches to it) and
+  `AUTH ENCRYPT` on Linux. Commands are ASCII + CRLF on `0120`, replies on
+  `0121`/`0122`, measurements on `010d`. Subscribe `0121` *before* writing, put
+  the unit in app mode (`300`) *before* enabling reporting (`100`). See
+  `LEICA.md`.
 
 ## 1. Read state
 
@@ -72,6 +86,14 @@ hcitool con                                # must show AUTH ENCRYPT
 bin/disto cmd <address> "getSoftwareVersion app"
 ```
 
+On macOS (CoreBluetooth, no MAC addresses):
+
+```bash
+./bin/disto-btleplug scan 8                # lists a per-Mac UUID
+./bin/disto-btleplug info --auto           # model/battery + pairing prompt
+./bin/disto-btleplug measure --auto        # raiseEvent 300 then 10
+```
+
 The DISTO advertises only when its Bluetooth icon is on and it is not connected
 to the phone app. Low battery also drops the link.
 
@@ -87,8 +109,10 @@ Take the first unchecked item in **Next up**. For each feature:
 
 ## Environment notes
 
-- Linux is the only tested platform: BlueZ + system D-Bus + `libdbus-1.so.3`.
-  The btleplug bridge targets macOS/Windows as well but is unverified there.
+- Linux is the primary platform: BlueZ + system D-Bus + `libdbus-1.so.3`.
+- macOS works through the btleplug bridge (CoreBluetooth): `make macos`, then
+  `bin/disto-btleplug`. Setup, permission and troubleshooting live in
+  [macos.md](macos.md). Windows is unverified.
 - `bluez` tools (`bluetoothctl`, `hcitool`, `gatttool`) are useful for
   diagnostics but not required at runtime.
 - The btleplug bridge needs `libdbus-1-dev` at build time on Linux and links

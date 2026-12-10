@@ -7,9 +7,10 @@
 > history.
 
 Crystal client and CLI for **Leica DISTO** laser distance meters over Bluetooth
-LE (Linux/BlueZ, plus a cross-platform btleplug bridge), including BLE app-mode
-triggering, auto-connect supervision with fibers/channels, unit formatting, a
-command catalogue, and a local web UI.
+LE (Linux/BlueZ, plus a cross-platform btleplug bridge), including a
+device-neutral `Disto.open`/`Disto::Session` API, BLE app-mode triggering,
+auto-connect supervision with fibers/channels, unit formatting, a command
+catalogue, and a local web UI.
 
 ## Commands
 
@@ -28,6 +29,7 @@ make clean     # remove ./temp/* scratch artifacts
 ## Docs
 
 - [Resuming work](docs/resuming.md)
+- [macOS setup](docs/macos.md)
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)
 - [Coding Guidelines](docs/coding-guidelines.md)
@@ -49,6 +51,10 @@ make clean     # remove ./temp/* scratch artifacts
 5. Commit one completed feature at a time.
 6. Never flash firmware from this repository. Firmware updates go through the
    official Leica DISTO Plan app.
+7. Keep device-family differences in `Disto::Profile` and measurement
+   normalization in `Disto::Reading`. Never branch on a model string or a
+   packet layout in `Session`, `Client`, the CLI or the web UI; extend the
+   profile table instead.
 
 ## Session continuity (read this first)
 

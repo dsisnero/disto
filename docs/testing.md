@@ -49,6 +49,28 @@ by the keyboard-mode device.
 set, startup framing, command fallback and measurement decoding without
 hardware.
 
+### Profile specs
+
+`spec/disto/profile_spec.cr` pins the model -> dialect mapping: X-series is
+modern (`raiseEvent`, CRLF, `010d`), D-series is legacy (`g`/`gi`/`iv`/`o`/`p`
+on `0109`, bare ASCII, `0101`), unknown models fall back to modern and never
+claim laser control. It also pins which characteristics each dialect
+subscribes to.
+
+### Reading specs
+
+`spec/disto/reading_spec.cr` normalizes both packet layouts from captured
+bytes. It asserts the important "no fake zeros" rule: a legacy scalar reading
+has `tilt == nil`, while a level X-series reading has `tilt == 0.0`.
+
+### Session specs
+
+`spec/disto/session_spec.cr` exercises the public API end to end against
+`Disto::Transport::Fake`: model identification, per-dialect subscriptions and
+startup commands, `measure`/`read_reading`, `stream`, laser support vs
+`Disto::Unsupported`, discovery of the strongest device, and the forced-family
+escape hatch.
+
 ### Native device-dump specs
 
 `spec/disto/device_dump_spec.cr` parses the tab-separated snapshots returned by

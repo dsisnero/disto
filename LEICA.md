@@ -147,6 +147,79 @@ unknown. `bin/disto commands event` lists these.
 `drizdar/Disto_Control` is an older classic-BLE collector (`char-write-cmd ...
 67` = `g`), useful only as confirmation of the legacy path.
 
+### D-series dialect (FablabPPR/leica-disto-transfer)
+
+[FablabPPR/leica-disto-transfer](https://github.com/FablabPPR/leica-disto-transfer)
+targets the D1/D110 and documents the **other** DISTO dialect. This is what
+`Disto::Profile::Family::Legacy` implements.
+
+| Item | D-series (legacy) | X-series (modern) |
+|------|-------------------|-------------------|
+| Distance | `0101`, 4-byte LE `f32`, metres | `010d`, 20-byte packet |
+| Unit / tilt | separate characteristics `0102`/`0103` | inside `010d` |
+| Command channel | `0109` only | `0120`, `0109` sometimes present |
+| Framing | **bare ASCII, no CRLF, no NUL** | ASCII + CRLF |
+| Measure | `g` | `raiseEvent 10` |
+| Measure + angle | `gi` | `raiseEvent 10` (packet already has tilt) |
+| Angle only | `iv` | — |
+| Laser on / off | `o` / `p` | **not exposed** |
+| Enable reporting | — | `raiseEvent 100` (X3) |
+| App/base mode | — | `raiseEvent 300` |
+| Version | `getSoftwareVersion` | `getSoftwareVersion app` |
+
+`d2relay` confirms the split from the other side: the D2 has no `0120` and no
+`010d`, the X3-1 has no `0101`/`0109`. Model detection in both projects is a
+prefix match on the `010c` model-name string (`D2`, `X3`, `X4-1`).
+
+Unit codes from `0102` (D-series) map to `0` m, `1` ft, `2` in, `3–5` mm,
+`6` yd, `7–9` ft+in. **Do not apply that table to `010d`**: the X4-1 reports
+distance unit `9` while measuring in metres, so the 20-byte packet uses a
+different numbering. `disto` therefore keeps the raw code (`Reading#unit_code`)
+and formats distances explicitly instead of trusting the code.
+
+`Disto::Profile` resolves the dialect from `010c`; `--family legacy` forces it
+for D1/D110 units whose model name is unreadable.
+
+### Firmware update changed the X4-1's BLE profile (2026-12-10)
+
+After the user applied the latest firmware, the same physical unit
+(“DISTO X4 0740471”) reports **`X3-1`** on `010c` and exposes the **X3 GATT
+table**:
+
+```text
+3ab10100 service now contains only:
+  010c  model name         0120  com receive  (write)
+  010d  basic measurement  0121  com transmit (notify)
+  010f  p2p                0122  com event    (notify)
+  0110-0112 IMU
+```
+
+The scalar `0101`–`0109` characteristics are gone, so:
+- commands go to `0120` only (`0109` no longer exists);
+- the legacy scalar path cannot be used on this firmware;
+- `Disto::Profile` resolves `X3-1` to the modern dialect, which is correct.
+
+Three behavioral findings from that firmware (all now encoded in `Profile` /
+`Session`):
+
+1. **`0121` must be subscribed before commands are honoured.** With only
+   `010d`/`0122` subscribed, every write is acknowledged silently and no
+   measurement is ever emitted. d2relay documents the same requirement for the
+   X3 ("subscribes to the command-reply characteristic before sending the
+   enable commands"). `Profile#measurement_characteristics` therefore includes
+   `ComTransmit`.
+2. **`raiseEvent 300` must precede `raiseEvent 100`.** Entering app/base mode
+   resets reporting, so the old startup order (version, `100`, `300`) left the
+   stream off. The order is now version, `300`, `100`.
+3. **The first trigger after connecting can be dropped.** A trigger sent while
+   the instrument is still entering app mode is ignored, so `Session#start`
+   waits 400 ms after startup and `Session#measure?` re-arms
+   (`raiseEvent 300`, `raiseEvent 100`) and retries twice before giving up.
+
+Battery reported `3 %` on fresh alkalines during this session (read directly
+from `2a19` = `0x03`), yet the link stayed up for repeated measurements; treat
+low readings as advisory, not as a hard limit.
+
 ### What the SDK does and does not name
 
 The official DISTO Plan SDK (`disto-sdk-commands/commands.json`) defines only

@@ -46,8 +46,11 @@ module Disto
 
     # Discover the strongest matching device, or nil on timeout. Used for
     # address-less ("just connect to my DISTO") operation.
+    #
+    # RSSI is negative dBm, so "strongest" is the largest value; devices without
+    # an RSSI sort last.
     def find(timeout : Time::Span = 20.seconds, name_prefix : String = "DISTO") : Device?
-      scan(timeout, name_prefix).min_by? { |device| device.rssi || Int16::MAX }
+      scan(timeout, name_prefix).max_by? { |device| device.rssi || Int16::MIN }
     end
 
     # Mark the device trusted so BlueZ may reconnect to it automatically.
@@ -67,6 +70,40 @@ module Disto
 
     # Release the platform connection.
     abstract def close : Nil
+
+    # Build the transport this platform and build can actually use.
+    #
+    # A binary built with `-Dbtleplug` prefers the btleplug bridge (that is what
+    # `bin/disto-btleplug` means, on Linux too); otherwise Linux uses BlueZ.
+    # `DISTO_TRANSPORT=bluez|btleplug` overrides either way.
+    def self.default : Transport
+      case ENV["DISTO_TRANSPORT"]?
+      when "bluez"
+        {% if flag?(:linux) %}
+          return Disto::Transport::BlueZ.new
+        {% else %}
+          raise Error.new("the BlueZ transport is Linux-only; drop DISTO_TRANSPORT=bluez")
+        {% end %}
+      when "btleplug"
+        {% if flag?(:btleplug) %}
+          return Disto::Transport::Btleplug.new
+        {% else %}
+          raise Error.new("this build has no btleplug transport; run `make build-btleplug`")
+        {% end %}
+      end
+
+      {% if flag?(:btleplug) %}
+        Disto::Transport::Btleplug.new
+      {% elsif flag?(:linux) %}
+        Disto::Transport::BlueZ.new
+      {% else %}
+        raise Error.new(
+          "no BLE transport in this build: CoreBluetooth/WinRT need -Dbtleplug " \
+          "and the native bridge. Run `make example` (or `make build-btleplug`) " \
+          "instead of plain `crystal run`/`crystal build`."
+        )
+      {% end %}
+    end
 
     # Optional diagnostic: connect and return the GATT tree.
     def probe(address : String, timeout : Time::Span = 20.seconds) : Array(Tuple(String, Array(String)))

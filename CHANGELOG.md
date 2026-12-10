@@ -8,14 +8,71 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Device-neutral public API**: `Disto.open` / `Disto::Session`. Callers no
+  longer see the transport (BlueZ vs CoreBluetooth), the identifier format
+  (MAC vs UUID), the command dialect or the packet layout.
+  - `Disto::Profile` maps a model to its dialect: D-series (`g`/`gi`/`iv`/`o`/`p`
+    on `0109`, bare ASCII, scalar `0101`) vs X-series (`raiseEvent` on `0120`,
+    CRLF, 20-byte `010d`), plus capabilities (`laser?`, `tilt?`, `direction?`).
+    Unknown models fall back to the modern dialect; `--family legacy` /
+    `family:` forces the D-series path for units without a model name.
+  - `Disto::Reading` normalizes both packet layouts: distance always in metres,
+    tilt/direction in degrees or `nil` (never a fake zero), raw unit code kept.
+  - `Disto::Session` adds `measure`, `measure?`, `reading`, `read_reading`,
+    `stream`, `laser`, `send`, `model`, `battery`, `manufacturer`,
+    `subscribed`; `laser` raises `Disto::Unsupported` where hardware has none.
+  - `Disto::Transport.default` is the single transport factory
+    (`DISTO_TRANSPORT` still overrides).
+  - `examples/measure.cr` + `make example`.
+- **macOS support verified** (macOS 27.0.1, arm64, DISTO X4-1).
+  `scan`, `info`, `probe`, `measure`/`trigger`, `watch` and `auto` work through
+  CoreBluetooth, including when macOS holds the device as a bonded HID
+  keyboard. New guide: [docs/macos.md](docs/macos.md) — toolchain install
+  (Command Line Tools, Crystal, Rust), the per-terminal Bluetooth permission
+  prompt, OS-owned pairing, CoreBluetooth UUID identifiers and troubleshooting.
+- `make macos` (= `make native` + `make build-btleplug`) for the macOS path.
+- `info` warns when the reported battery is below 10 %; the X4-1 drops the BLE
+  link within seconds at 3 %.
+- CLI scan/auto-discovery failures now explain macOS Bluetooth permissions and
+  the UUID-instead-of-MAC identifier, and point Linux users at `bluetoothctl`.
+- Empty-adapter errors from the bridge spell out the macOS permission fix.
 - Cross-platform BLE transport (`Disto::Transport::Btleplug`) over a Rust
   bridge (`native/disto_ble`) exposing btleplug as a blocking C ABI. Verified
   on Linux/X4-1: scan, GATT discovery, `info`, `cmd`, `watch`, `auto` and
-  `trigger`. macOS/Windows are untested; pairing is owned by the OS.
+  `trigger`. Windows is untested; pairing is owned by the OS.
 - `make native`, `make build-btleplug`, `make test-btleplug` and
   `make clean-native`; `DISTO_TRANSPORT=bluez` selects the BlueZ default.
 - `Disto::DeviceDump`: pure parser for native device snapshots.
 - Replaces the earlier ALLBlue prototype, whose Linux GATT open never completed.
+
+### Fixed
+
+- **macOS: attach to the OS-held HID link.** macOS bonds the DISTO as a
+  Bluetooth keyboard and keeps that connection open, so the device never
+  advertises and `scan`/`connect` could not find it. The bridge now also calls
+  CoreBluetooth `retrieveConnectedPeripheralsWithServices` for the Leica and
+  HID services.
+- **Startup order.** `raiseEvent 300` (app/base mode) must precede
+  `raiseEvent 100` (enable reporting); the previous order left the measurement
+  stream off on newer X-series firmware.
+- **Subscribe `0121` before commanding.** Without a subscriber on the
+  command-reply characteristic the device acknowledges silently and emits no
+  measurements.
+- **Dropped first trigger.** `Session#start` waits 400 ms after startup and
+  `Session#measure?` re-arms and retries instead of failing on the first shot.
+- **Unstable dylib install name.** `native/disto_ble/build.rs` pins
+  `@rpath/libdisto_ble.dylib`; previously macOS recorded cargo's
+  `build/<hash>/out` staging path, so a rebuilt library was silently ignored
+  (or a stale copy loaded) and `make clean-native` broke the next build.
+- Auto-discovery picked the **weakest** DISTO: `Transport#find` and
+  `Disto::Auto#find_device` sorted RSSI ascending even though RSSI is negative
+  dBm. Both now take the strongest signal.
+- `make build-btleplug` created no `bin/` directory, so a fresh checkout failed
+  with `ld: open() failed ... bin/disto-btleplug`.
+- Ameba `Style/RedundantBegin` failures in `Disto::Client` (baseline lint was
+  red).
+- `crystal run examples/measure.cr` without `-Dbtleplug` now prints the flags
+  to use (or `make example`) instead of raising an unhandled exception.
 
 ## [0.1.0] - 2026-12-09
 

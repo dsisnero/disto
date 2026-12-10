@@ -42,6 +42,10 @@ module Disto::CLI
     Measurement display:
       --units m|mm|cm|ft|in|ft-in   Distance unit (default m)
       --precision N                 Decimal places, 0-6 (default 3)
+
+    Device dialect:
+      detected from the model name; override with --family legacy|modern
+      (or --legacy) when a D1/D110 unit reports no model name.
     TEXT
 
   def self.run(argv : Array(String)) : Nil
@@ -164,6 +168,7 @@ module Disto::CLI
     if devices.empty?
       puts "No DISTO devices found."
       puts "Check that the DISTO shows a Bluetooth icon and is not connected to a phone app."
+      puts macos_scan_hint
     else
       puts "ADDRESS              RSSI  NAME"
       devices.sort_by(&.address).each do |device|
@@ -257,21 +262,24 @@ module Disto::CLI
   private def self.info(argv : Array(String)) : Nil
     formatter = formatter_from(argv)
     auto = !argv.delete("--auto").nil?
-    client = connect(optional_address(argv, auto))
-    puts "model:        #{safe { client.model_name } || "unknown"}"
-    puts "manufacturer: #{safe { client.manufacturer } || "unknown"}"
-    puts "battery:      #{safe { client.battery_level.try { |level| "#{level}%" } } || "unknown"}"
+    family = family_from(argv)
+    session = open_session(optional_address(argv, auto), family)
     begin
-      if data = client.transport.read(Disto::Protocol::BASIC_MEASUREMENT_VALUES)
-        if event = Disto::Protocol.decode(Disto::Protocol::BASIC_MEASUREMENT_VALUES, data)
-          puts "measurement:  #{format_event(event, formatter)}"
-        else
-          puts "measurement:  #{data.map { |byte| "%02x" % byte }.join(' ')}"
-        end
+      puts "model:        #{session.model || "unknown"}"
+      puts "manufacturer: #{session.manufacturer || "unknown"}"
+      puts "protocol:     #{session.profile}"
+      puts "capabilities: #{capabilities(session)}"
+      battery = session.battery
+      puts "battery:      #{battery.try { |level| "#{level}%" } || "unknown"}"
+      # Observed on the X4-1: the link drops shortly after a 3% report.
+      puts "warning:      battery is nearly flat; the DISTO drops the BLE link" if battery && battery < 10
+      puts "notify:       #{session.subscribed.size} subscribed, #{session.subscribe_failures.size} failed"
+      if reading = safe { session.read_reading }
+        puts "measurement:  #{reading.format(formatter)}"
       end
-    rescue
+    ensure
+      session.close
     end
-    client.disconnect
   end
 
   private def self.read(argv : Array(String)) : Nil
@@ -344,14 +352,25 @@ module Disto::CLI
   private def self.trigger(argv : Array(String)) : Nil
     formatter = formatter_from(argv)
     auto = !argv.delete("--auto").nil?
+    family = family_from(argv)
     address = optional_address(argv, auto)
-    command = argv.shift? || Disto::Protocol::Command::TRIGGER
-    client = connect(address)
-    if measurement = client.trigger(command, 15.seconds)
-      puts formatter.format_measurement(measurement)
-    else
-      STDERR.puts "no measurement received for #{command}"
-      exit 1
+    command = argv.shift?
+    session = open_session(address, family)
+    begin
+      reading = if command
+                  session.send(command)
+                  session.reading(15.seconds)
+                else
+                  session.measure?(15.seconds)
+                end
+      if reading
+        puts reading.format(formatter)
+      else
+        STDERR.puts "no measurement received from #{session.display_model}"
+        exit 1
+      end
+    ensure
+      session.close
     end
   end
 
@@ -377,6 +396,63 @@ module Disto::CLI
     end
   end
 
+  # Connect through the public API (`Disto::Session`), printing progress the
+  # way `connect` does. This is the path that hides transport and dialect
+  # differences; the raw `Client` is only used by the diagnostic commands.
+  private def self.open_session(address : String?,
+                                family : Disto::Profile::Family?) : Disto::Session
+    transport = new_transport
+    hinted = address
+    unless hinted
+      print "looking for DISTO... "
+      if device = Disto::Session.find(transport, 20.seconds)
+        puts "#{device.address} #{device.name || ""}"
+        hinted = device.address
+      else
+        transport.close
+        STDERR.puts "no DISTO found (wake it so its display is on and retry)"
+        STDERR.puts macos_scan_hint
+        exit 1
+      end
+    end
+    print "connecting to #{hinted}... "
+    session = Disto::Session.open(hinted, transport, family)
+    puts "ok (#{session.profile})"
+    session
+  end
+
+  # Parse `--family legacy|modern|unknown` or the `--legacy` shorthand.
+  private def self.family_from(argv : Array(String)) : Disto::Profile::Family?
+    return Disto::Profile::Family::Legacy if argv.delete("--legacy")
+
+    i = 0
+    while i < argv.size
+      arg = argv[i]
+      if arg == "--family"
+        if value = argv[i + 1]?
+          family = Disto::Profile::Family.parse?(value)
+          argv.delete_at(i)
+          argv.delete_at(i)
+          return family
+        end
+      elsif arg.starts_with?("--family=")
+        family = Disto::Profile::Family.parse?(arg.split('=', 2)[1])
+        argv.delete_at(i)
+        return family
+      end
+      i += 1
+    end
+    nil
+  end
+
+  private def self.capabilities(session : Disto::Session) : String
+    names = [] of String
+    names << "laser" if session.laser?
+    names << "tilt" if session.tilt?
+    names << "direction" if session.direction?
+    names.empty? ? "distance only" : names.join(", ")
+  end
+
   private def self.connect(address : String?) : Disto::Client
     transport = new_transport
     addr = address || find_address(transport)
@@ -393,10 +469,23 @@ module Disto::CLI
     unless device
       transport.close
       STDERR.puts "no DISTO found (wake it so its display is on and retry)"
+      STDERR.puts macos_scan_hint
       exit 1
     end
     puts "#{device.address} #{device.name || ""}"
     device.address
+  end
+
+  # CoreBluetooth hides device MAC addresses and gates access behind a
+  # per-application privacy prompt; both confuse first-run failures.
+  private def self.macos_scan_hint : String
+    {% if flag?(:darwin) %}
+      "macOS: devices are listed by CoreBluetooth UUID (no MAC addresses); " \
+      "if the list is empty, allow Bluetooth for this terminal in " \
+      "System Settings > Privacy & Security > Bluetooth."
+    {% else %}
+      "Linux: check `bluetoothctl show` (powered on) and `hcitool con`."
+    {% end %}
   end
 
   # Consume an address unless --auto was used. A missing address also means
@@ -457,22 +546,7 @@ module Disto::CLI
   end
 
   private def self.new_transport : Disto::Transport
-    {% if flag?(:btleplug) %}
-      if ENV["DISTO_TRANSPORT"]? == "bluez"
-        {% if flag?(:linux) %}
-          Disto::Transport::BlueZ.new
-        {% else %}
-          raise "The BlueZ transport is Linux-only."
-        {% end %}
-      else
-        Disto::Transport::Btleplug.new
-      end
-    {% elsif flag?(:linux) %}
-      Disto::Transport::BlueZ.new
-    {% else %}
-      raise "The native BlueZ transport is Linux-only. " \
-            "Build with -Dbtleplug for the cross-platform transport."
-    {% end %}
+    Disto::Transport.default
   end
 
   private def self.close(transport : Disto::Transport) : Nil

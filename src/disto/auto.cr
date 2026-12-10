@@ -127,7 +127,8 @@ module Disto
           return match
         end
       end
-      devices.min_by? { |device| device.rssi || Int16::MAX }
+      # RSSI is negative dBm: the largest value is the closest device.
+      devices.max_by? { |device| device.rssi || Int16::MIN }
     end
 
     private def load_address : String?

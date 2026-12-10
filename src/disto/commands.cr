@@ -1,7 +1,11 @@
 module Disto
   # Command catalogue recovered from the official Leica DISTO Plan SDK
-  # (`assets/disto-sdk-commands/commands.json`). Payloads are ASCII, framed
-  # with CRLF, written to characteristic 0120; replies arrive on 0121/0122.
+  # (`assets/disto-sdk-commands/commands.json`), plus the D-series serial set
+  # documented by FablabPPR/leica-disto-transfer.
+  #
+  # Channels differ by family: X-series commands are ASCII + CRLF on `0120`
+  # (replies `0121`/`0122`, `0109` sometimes present); D-series commands are
+  # bare ASCII on `0109`. `Disto::Profile` encodes that split.
   module Commands
     record Entry, category : String, name : String, payload : String, note : String
 
@@ -16,11 +20,13 @@ module Disto
       Entry.new("measure", "Event 200", "raiseEvent 200", "smart-room mode"),
       Entry.new("measure", "Event 300", "raiseEvent 300", "base/app mode; send before triggers"),
       Entry.new("measure", "Event 400", "raiseEvent 400", "X3 keepalive; X4 rejects as invalid"),
-      Entry.new("measure", "Distance", "g", "legacy service; rejected on X4-1"),
+      Entry.new("measure", "Distance", "g", "D-series measure (0109, no CRLF); rejected on X4-1"),
+      Entry.new("measure", "DistanceAndAngle", "gi", "D-series measure + angle"),
+      Entry.new("measure", "AngleOnly", "iv", "D-series angle only"),
       Entry.new("measure", "TrackingStart", "t", "legacy; rejected on X4-1"),
       Entry.new("measure", "TrackingStop", "s", "legacy; rejected on X4-1"),
-      Entry.new("measure", "LaserOn", "o", "legacy; rejected on X4-1 firmware"),
-      Entry.new("measure", "LaserOff", "p", "legacy; rejected on X4-1 firmware"),
+      Entry.new("measure", "LaserOn", "o", "D-series laser on; rejected on X4-1 firmware"),
+      Entry.new("measure", "LaserOff", "p", "D-series laser off; rejected on X4-1 firmware"),
       Entry.new("info", "GetSoftwareVersion", "getSoftwareVersion app", "replies getSoftwareVersion:<ver>"),
       Entry.new("info", "GetSoftwareVersionEDM", "getSoftwareVersion edm", "EDM firmware"),
       Entry.new("info", "GetSoftwareVersionFTA", "getSoftwareVersion fta", "FTA firmware"),
@@ -90,7 +96,8 @@ module Disto
         io.puts "%-9s %-24s %-40s %s" % [entry.category, entry.name, entry.payload, entry.note]
       end
       io.puts
-      io.puts "Wire format: ASCII + CRLF on 0120; replies on 0121 (transmit) / 0122 (event)."
+      io.puts "Wire format: X-series ASCII + CRLF on 0120 (replies 0121/0122);"
+      io.puts "             D-series bare ASCII on 0109 (g/gi/iv/o/p)."
     end
   end
 end

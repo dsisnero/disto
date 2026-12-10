@@ -15,10 +15,38 @@ cargo build --release
 make native
 ```
 
-Output: `target/release/libdisto_ble.so` (Linux), `.dylib` (macOS) or `.dll`
+Output: `target/release/libdisto_ble.dylib` (macOS), `.so` (Linux), `.dll`
 (Windows), plus a `staticlib` archive.
 
+On macOS `build.rs` pins the install name to `@rpath/libdisto_ble.dylib`; the
+Crystal binary supplies the matching `-Wl,-rpath` into the cargo target
+directory. Without that pin, macOS records cargo's `build/<hash>/out` staging
+path, which changes on every dependency edit and breaks already-built binaries
+after `make clean-native`.
+
 Linux needs `libdbus-1-dev` at build time (`pkg-config --modversion dbus-1`).
+macOS needs only the Xcode Command Line Tools (and Rust); CoreBluetooth comes
+from the macOS SDK, no extra package.
+
+## macOS: the device is already connected
+
+macOS bonds the DISTO as a Bluetooth keyboard and keeps that link open, and a
+connected peripheral stops advertising. `find_device` and `build_devices`
+therefore also call `Central::retrieve_peripherals` (CoreBluetooth
+`retrieveConnectedPeripheralsWithServices`) for the Leica and HID services, so
+connect/scan work with the OS-held link. Other platforms return `NotSupported`,
+which is ignored.
+
+`examples/connected.rs` prints what the OS is connected to:
+
+```sh
+cargo run --release --example connected --manifest-path native/disto_ble/Cargo.toml
+```
+
+On macOS the calling application must be granted Bluetooth access (System
+Settings → Privacy & Security → Bluetooth). The prompt names the host app
+(Terminal, iTerm2, …), not the binary. An empty adapter list is reported as
+`no Bluetooth adapter found: … allow this terminal …`.
 
 ## Design
 

@@ -1,8 +1,8 @@
 # Architecture
 
 `disto` is split into a pure protocol layer, a platform transport seam, a
-high-level client, a fiber-based supervisor, and presentation layers (CLI and
-local web UI).
+device-neutral session API, a fiber-based supervisor, and presentation layers
+(CLI and local web UI).
 
 ## Layers
 
@@ -10,8 +10,11 @@ local web UI).
 |------|----------------|
 | `src/disto/protocol.cr` | UUIDs, characteristic map, packet decoding, unit codes, command framing. No Bluetooth dependency. |
 | `src/disto/format.cr` | Unit conversion and display precision (`m`, `mm`, `cm`, `ft`, `in`, `ft-in`). |
-| `src/disto/transport.cr` | Abstract `Disto::Transport`: scan, connect, subscribe, read/write, receive, close, optional bond/pair. |
-| `src/disto/client.cr` | Connect/subscribe/startup, typed reads, `trigger`, `measurement`, `next_event`. |
+| `src/disto/profile.cr` | **Device dialect**: model -> D-series letters vs X-series `raiseEvent`, which characteristics to subscribe, CRLF rules, capabilities. Pure. |
+| `src/disto/reading.cr` | **Normalized measurement**: one `Reading` for both the 4-byte scalar and the 20-byte packet; absent fields are `nil`. Pure. |
+| `src/disto/session.cr` | **Public API**: `Disto::Session` / `Disto.open` — picks transport, discovers or connects, identifies, measures, streams, laser. |
+| `src/disto/transport.cr` | Abstract `Disto::Transport`, plus `Transport.default` (platform/flag selection). |
+| `src/disto/client.cr` | Event-level connect/subscribe/startup, typed reads, `trigger`, `next_event`. |
 | `src/disto/auto.cr` | `Disto::Auto`: discovery/reconnect supervisor, event and command fibers, channels. |
 | `src/disto/dbus.cr` | Minimal MIT `libdbus` binding: connection, method calls, signal receive, value tree. |
 | `src/disto/transport/bluez.cr` | BlueZ GATT client over D-Bus; LE discovery filter, bonding, notification pump. |
@@ -27,20 +30,38 @@ local web UI).
 
 ## Data flow
 
+Session (public API):
+
+```text
+Disto.open ──► Transport.default ──► connect ──► read MODEL_NAME
+                                                        │
+                              Profile.for_model ◄───────┘
+                                        │
+              subscribe + startup per dialect
+                                        │
+    notifications ──► Protocol.decode ──► Reading ──► Formatter ──► caller
+```
+
+Event-level layers:
+
 ```text
 BLE ──► BlueZ ──► Protocol.decode ──► Event
                               │
               BasicMeasurement┴─► Formatter ──► CLI / web
 ```
 
-1. `Auto` discovers a device by service UUID / name (LE-only scan) and connects.
-2. `Client` subscribes to the measurement characteristics and sends the
-   app-mode startup sequence (`getSoftwareVersion app`, `raiseEvent 300`).
-3. `BlueZ#receive` polls the D-Bus queue non-blockingly and yields;
-   `Btleplug#receive` blocks in 20 ms slices on a native notification queue.
-4. `Protocol.decode` maps `010d` to `BasicMeasurement` and ASCII channels
-   (`0121`/`0122`) to strings.
-5. Measurements are deduplicated and published on a channel.
+1. `Transport.default` prefers the btleplug bridge when the binary was built
+   with `-Dbtleplug`, otherwise BlueZ on Linux; `DISTO_TRANSPORT` overrides.
+   Both identifiers and packets are opaque strings/bytes above this seam.
+2. `Session` reads `010c` to resolve a `Profile`, then subscribes to the
+   characteristics and sends the startup commands that dialect expects.
+3. `Profile` decides measurement characteristic (`0101` vs `010d`), command
+   channel (`0109` vs `0120` with `0109` fallback), framing (bare ASCII vs
+   CRLF) and capabilities (laser, tilt, direction).
+4. `Protocol.decode` maps notifications to typed events; `Reading.from_event`
+   normalizes them so callers see one shape regardless of model.
+5. `Auto` (raw layer) discovers by service UUID / name, connects, subscribes
+   and publishes deduplicated measurements on channels.
 
 ## Concurrency
 
@@ -64,6 +85,23 @@ slices and yields between them, so one fiber never parks a scheduler thread.
 `Disto::Transport` is the only place platform BLE APIs appear. macOS
 (CoreBluetooth) and Windows (WinRT) backends implement the same interface; the
 protocol, client, formatter, auto engine, CLI and web UI remain unchanged.
+`Disto::Transport.default` is the single factory: btleplug when built with
+`-Dbtleplug`, BlueZ on Linux otherwise, overridable with `DISTO_TRANSPORT`.
+
+## Device seam
+
+`Disto::Profile` is the only place model differences appear. It is resolved
+from the `MODEL_NAME` characteristic and answers four questions:
+
+1. which characteristic carries measurements (`0101` scalar vs `010d` packet);
+2. which characteristic accepts commands (`0109` vs `0120`, with fallback);
+3. how commands are framed (bare ASCII vs CRLF) and worded (`g` vs
+   `raiseEvent 10`);
+4. which capabilities exist (remote laser, tilt, direction).
+
+Callers never branch on the model; they ask `session.profile` or call the
+method and handle `Disto::Unsupported`. Adding a new model family means editing
+one table, not every call site.
 
 ## Device protocol
 

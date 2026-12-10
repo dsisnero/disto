@@ -59,13 +59,11 @@ module Disto
       @subscribed.clear
       @subscribe_failures.clear
       WATCH_CHARACTERISTICS.each do |characteristic|
-        begin
-          @transport.subscribe(characteristic.uuid)
-          @subscribed << characteristic.uuid
-        rescue
-          # Not every characteristic supports notifications on every model.
-          @subscribe_failures << characteristic.uuid
-        end
+        @transport.subscribe(characteristic.uuid)
+        @subscribed << characteristic.uuid
+      rescue
+        # Not every characteristic supports notifications on every model.
+        @subscribe_failures << characteristic.uuid
       end
     end
 
@@ -144,33 +142,31 @@ module Disto
                      before_send : Proc(Int32, Nil)? = nil,
                      & : EventProbe ->) : Nil
       events.each do |event_number|
-        begin
-          before_send.try &.call(event_number)
-          send_command(Protocol::Command.raise_event(event_number))
-          response : String? = nil
-          measurement : Protocol::BasicMeasurement? = nil
-          deadline = Time.instant + settle
+        before_send.try &.call(event_number)
+        send_command(Protocol::Command.raise_event(event_number))
+        response : String? = nil
+        measurement : Protocol::BasicMeasurement? = nil
+        deadline = Time.instant + settle
 
-          while Time.instant < deadline
-            event = next_event(50.milliseconds)
-            next unless event
-            value = event.value
-            case value
-            when String
-              if event.characteristic.com_transmit? || event.characteristic.com_event?
-                response = value
-              end
-            when Protocol::BasicMeasurement
-              measurement = value
+        while Time.instant < deadline
+          event = next_event(50.milliseconds)
+          next unless event
+          value = event.value
+          case value
+          when String
+            if event.characteristic.com_transmit? || event.characteristic.com_event?
+              response = value
             end
+          when Protocol::BasicMeasurement
+            measurement = value
           end
-
-          yield EventProbe.new(event_number, response, measurement)
-        rescue e : Exception
-          # Some events (e.g. 13) make the firmware drop/abort the link.
-          yield EventProbe.new(event_number, "error: #{e.message}", nil)
-          break
         end
+
+        yield EventProbe.new(event_number, response, measurement)
+      rescue e : Exception
+        # Some events (e.g. 13) make the firmware drop/abort the link.
+        yield EventProbe.new(event_number, "error: #{e.message}", nil)
+        break
       end
     end
 

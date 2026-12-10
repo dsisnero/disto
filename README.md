@@ -10,6 +10,7 @@ DISTO X-series BLE profile (X3/X4 share the same GATT service as the D2 family).
 
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)
+- [macOS setup](docs/macos.md)
 - [Coding Guidelines](docs/coding-guidelines.md)
 - [Testing](docs/testing.md)
 - [PR Workflow](docs/pr-workflow.md)
@@ -22,7 +23,9 @@ DISTO X-series BLE profile (X3/X4 share the same GATT service as the D2 family).
 | Platform | Transport | Status |
 |----------|-----------|--------|
 | Linux    | BlueZ over D-Bus (`libdbus`) | **working** |
-| Linux/macOS/Windows | btleplug C ABI (`native/disto_ble`) | **working on Linux**, macOS/Windows untested |
+| macOS    | btleplug C ABI over CoreBluetooth (`native/disto_ble`) | **working** (see [docs/macos.md](docs/macos.md)) |
+| Linux    | btleplug C ABI over BlueZ (`native/disto_ble`) | **working** |
+| Windows  | btleplug C ABI over WinRT (`native/disto_ble`) | untested |
 | iOS      | — | **not possible in Crystal** |
 
 Crystal has no cross-platform BLE library. `Disto::Transport::Btleplug` calls a
@@ -168,8 +171,9 @@ classic single-letter set is rejected.
 
 ```sh
 shards install
-shards build            # -> bin/disto
-crystal spec            # 34 examples
+shards build            # -> bin/disto (BlueZ / Linux)
+crystal spec            # 76 examples
+make example            # examples/measure.cr through Disto::Session
 ```
 
 Cross-platform transport (optional native bridge):
@@ -180,6 +184,19 @@ make native                      # cargo build --release
 make build-btleplug              # -> bin/disto-btleplug
 make test-btleplug
 ```
+
+On macOS the bridge is the only usable transport, so build it instead of
+`shards build`:
+
+```sh
+xcode-select --install           # clang + linker
+brew install crystal             # Crystal >= 1.22.3
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+make macos                       # make native + make build-btleplug
+```
+
+Full walkthrough, including the macOS Bluetooth permission prompt, pairing and
+CoreBluetooth UUID identifiers: [docs/macos.md](docs/macos.md).
 
 Runtime requirements (Linux):
 
@@ -203,10 +220,23 @@ DISTO_TRANSPORT=btleplug ./bin/disto-btleplug trigger F8:85:5C:59:F6:31
 ```
 
 Pairing is owned by the OS: bond the DISTO once (`bluetoothctl pair` on Linux,
-system Bluetooth settings on macOS/Windows) before connecting. The bridge links
-`libdisto_ble` with an rpath into `native/disto_ble/target/release`, so it runs
-from the repository; for distribution, bundle that shared library or build the
-`staticlib` variant.
+the macOS pairing prompt / System Settings on macOS) before connecting. The
+bridge links `libdisto_ble` with an rpath into
+`native/disto_ble/target/release`, so it runs from the repository; for
+distribution, bundle that shared library or build the `staticlib` variant.
+
+On macOS, CoreBluetooth identifies devices by a per-Mac UUID instead of a MAC
+address, and the terminal must be granted Bluetooth access:
+
+```sh
+make macos
+./bin/disto-btleplug scan 8        # -> 83bfe968-...  -46  DISTO X4 0740471
+./bin/disto-btleplug info --auto
+./bin/disto-btleplug measure --auto
+```
+
+See [docs/macos.md](docs/macos.md) for prerequisites, permissions,
+troubleshooting and the bring-up checklist.
 
 ## CLI
 
@@ -263,22 +293,58 @@ measurement. Pass another event explicitly if your firmware differs.
 
 ## Library
 
+`Disto::Session` is the recommended API. It hides the platform (BlueZ vs
+CoreBluetooth), the identifier format (MAC vs CoreBluetooth UUID), the device
+dialect (D-series letters vs X-series `raiseEvent`) and the packet layout
+(4-byte scalar vs 20-byte packet).
+
 ```crystal
 require "disto"
 
-transport = Disto::Transport::BlueZ.new
-client = Disto::Client.new(transport)
-
-devices = client.scan(5.seconds)
-devices.each { |d| puts "#{d.address} #{d.name}" }
-
-client.connect("AA:BB:CC:DD:EE:FF")
-puts client.model_name
-puts client.battery_level
-
-if m = client.measurement(10.seconds)
-  puts "#{m.distance.round(3)} m, tilt #{m.inclination_deg.round(2)} deg"
+Disto.open.tap do |disto|                 # discovers the nearest DISTO
+  puts disto.model                        # "X4-1"
+  puts disto.profile                      # "X4-1 (modern protocol)"
+  puts disto.battery                      # 87
+  puts disto.measure.format               # "0.694 m · tilt -0.51°"
+  puts disto.measure.tilt                 # -0.51 (degrees) or nil
+  puts disto.measure.format(Disto::Formatter.new(Disto::Units::Millimetres, 1))
+  disto.close
 end
+
+# One shot
+Disto.measure.format                     # "0.694 m · tilt -0.51°"
+
+# Explicit identifier (a MAC on Linux, a CoreBluetooth UUID on macOS - both are
+# opaque strings) and an escape hatch for units without a model name.
+Disto.open("83bfe968-6118-b251-e489-8e06aca8f373")
+Disto.open("AA:BB:CC:DD:EE:FF", family: Disto::Profile::Family::Legacy)
+```
+
+Everything a device cannot do is `nil` or an explicit error, never a fake zero:
+
+| Call | D-series (`legacy`) | X-series (`modern`) |
+|------|--------------------|---------------------|
+| `measure` | sends `g`, returns distance | sends `raiseEvent 10`, returns distance + tilt + direction |
+| `reading.tilt` | `nil` | degrees |
+| `laser(true)` | sends `o` | raises `Disto::Unsupported` |
+| `profile.tilt?` / `.laser?` | query capability first | query capability first |
+
+Streaming, until the device goes idle:
+
+```crystal
+Disto.open.tap do |disto|
+  disto.stream(2.seconds) { |reading| puts reading.format }  # until 2 s idle
+  disto.close
+end
+```
+
+The raw layers stay available when you need them:
+
+```crystal
+transport = Disto::Transport.default      # BlueZ on Linux, btleplug elsewhere
+client = Disto::Client.new(transport)     # event-level: every notification
+client.connect("AA:BB:CC:DD:EE:FF")
+client.trigger("raiseEvent 10", 15.seconds)
 ```
 
 Lower-level pieces are usable on their own:
