@@ -13,6 +13,8 @@ module Disto::CLI
                                         Discover nearby DISTO devices
       disto auto [--trigger MS]         Auto-discover, connect, reconnect, stream
       disto hid [EVENT_DEVICE]           Read keyboard-mode measurements (no BLE)
+      disto disconnect [--auto] [ADDRESS]
+                                        Disconnect and stop OS auto-reconnect
       disto probe ADDRESS               Connect and dump the GATT tree
       disto info [--auto] [ADDRESS]     Connect and print model/battery
       disto read ADDRESS UUID           Read one characteristic (hex + decoded)
@@ -47,22 +49,23 @@ module Disto::CLI
   def self.run(argv : Array(String)) : Nil
     command = argv.shift? || "help"
     case command
-    when "scan"                 then scan(argv)
-    when "auto"                 then auto(argv)
-    when "hid"                  then hid(argv)
-    when "probe"                then probe(argv)
-    when "info"                 then info(argv)
-    when "read"                 then read(argv)
-    when "poll"                 then poll(argv)
-    when "watch"                then watch(argv)
-    when "trigger"              then trigger(argv)
-    when "measure"              then measure(argv)
-    when "cmd"                  then cmd(argv)
-    when "event"                then event(argv)
-    when "probe-events"         then probe_events(argv)
-    when "serve"                then serve(argv)
-    when "commands"             then commands(argv)
-    when "help", "-h", "--help" then puts USAGE
+    when "scan"                  then scan(argv)
+    when "auto"                  then auto(argv)
+    when "hid"                   then hid(argv)
+    when "disconnect", "release" then disconnect_device(argv)
+    when "probe"                 then probe(argv)
+    when "info"                  then info(argv)
+    when "read"                  then read(argv)
+    when "poll"                  then poll(argv)
+    when "watch"                 then watch(argv)
+    when "trigger"               then trigger(argv)
+    when "measure"               then measure(argv)
+    when "cmd"                   then cmd(argv)
+    when "event"                 then event(argv)
+    when "probe-events"          then probe_events(argv)
+    when "serve"                 then serve(argv)
+    when "commands"              then commands(argv)
+    when "help", "-h", "--help"  then puts USAGE
     else
       STDERR.puts "unknown command: #{command}"
       STDERR.puts USAGE
@@ -96,11 +99,12 @@ module Disto::CLI
     address = optional_address(argv, auto)
     n = argv.shift?.try(&.to_i?) || 10
 
-    client = connect(address)
-    client.startup
-    sleep 0.4.seconds
-    puts "EVENT  ACCEPTED  RESPONSE                 MEASUREMENT"
-    client.probe_events([n], settle_ms.milliseconds) { |probe| print_probe(probe) }
+    with_client(address) do |client|
+      client.startup
+      sleep 0.4.seconds
+      puts "EVENT  ACCEPTED  RESPONSE                 MEASUREMENT"
+      client.probe_events([n], settle_ms.milliseconds) { |probe| print_probe(probe) }
+    end
   end
 
   private def self.probe_events(argv : Array(String)) : Nil
@@ -134,25 +138,63 @@ module Disto::CLI
       {100, 200, 300}.each { |event_number| values << event_number unless values.includes?(event_number) }
     end
 
-    client = connect(address)
-    client.startup
-    sleep 0.4.seconds
-    suffix = known ? " (+100,200,300)" : ""
-    puts "probing raiseEvent #{from}..#{to}#{suffix}, settle #{settle_ms} ms"
-    puts "EVENT  ACCEPTED  RESPONSE                 MEASUREMENT"
+    with_client(address) do |client|
+      client.startup
+      sleep 0.4.seconds
+      suffix = known ? " (+100,200,300)" : ""
+      puts "probing raiseEvent #{from}..#{to}#{suffix}, settle #{settle_ms} ms"
+      puts "EVENT  ACCEPTED  RESPONSE                 MEASUREMENT"
 
-    client.probe_events(values, settle_ms.milliseconds, before_send) { |probe| print_probe(probe) }
+      client.probe_events(values, settle_ms.milliseconds, before_send) { |probe| print_probe(probe) }
+    end
   end
 
   private def self.serve(argv : Array(String)) : Nil
     port = argv.shift?.try(&.to_i?) || 8080
     engine = Disto::Auto.new(new_transport)
     engine.start
+    Signal::INT.trap do
+      engine.stop
+      exit 0
+    end
     Disto::Web.new(engine, port).start
   end
 
   private def self.commands(argv : Array(String)) : Nil
     Disto::Commands.print(argv.shift?)
+  end
+
+  # Disconnect and release the DISTO. On BlueZ this clears the trusted flag so
+  # bluetoothd stops reconnecting; the device is then free for another host.
+  private def self.disconnect_device(argv : Array(String)) : Nil
+    auto = !argv.delete("--auto").nil?
+    address = optional_address(argv, auto) || cached_address
+    transport = new_transport
+    if address.nil?
+      print "looking for DISTO... "
+      device = transport.find(10.seconds)
+      unless device
+        STDERR.puts "no DISTO found (wake it and retry, or pass ADDRESS)"
+        close(transport)
+        exit 1
+      end
+      address = device.address
+      puts "#{address} #{device.name || ""}"
+    end
+    transport.release(address)
+    puts "released #{address} (disconnected; auto-reconnect disabled where supported)"
+    close(transport)
+  end
+
+  # Last address used by `auto`, so `disto disconnect` needs no arguments.
+  private def self.cached_address : String?
+    base = ENV["XDG_CONFIG_HOME"]? || File.join(ENV["HOME"]? || ".", ".config")
+    path = File.join(base, "disto", "address")
+    return nil unless File.exists?(path)
+    value = File.read(path).strip
+    value.empty? ? nil : value
+  rescue
+    nil
   end
 
   private def self.scan(argv : Array(String)) : Nil
@@ -180,6 +222,10 @@ module Disto::CLI
     trigger_ms = parse_trigger_ms(argv)
     engine = Disto::Auto.new(new_transport)
     engine.start
+    Signal::INT.trap do
+      engine.stop
+      exit 0
+    end
 
     if trigger_ms && trigger_ms > 0
       spawn do
@@ -257,21 +303,21 @@ module Disto::CLI
   private def self.info(argv : Array(String)) : Nil
     formatter = formatter_from(argv)
     auto = !argv.delete("--auto").nil?
-    client = connect(optional_address(argv, auto))
-    puts "model:        #{safe { client.model_name } || "unknown"}"
-    puts "manufacturer: #{safe { client.manufacturer } || "unknown"}"
-    puts "battery:      #{safe { client.battery_level.try { |level| "#{level}%" } } || "unknown"}"
-    begin
-      if data = client.transport.read(Disto::Protocol::BASIC_MEASUREMENT_VALUES)
-        if event = Disto::Protocol.decode(Disto::Protocol::BASIC_MEASUREMENT_VALUES, data)
-          puts "measurement:  #{format_event(event, formatter)}"
-        else
-          puts "measurement:  #{data.map { |byte| "%02x" % byte }.join(' ')}"
+    with_client(optional_address(argv, auto)) do |client|
+      puts "model:        #{safe { client.model_name } || "unknown"}"
+      puts "manufacturer: #{safe { client.manufacturer } || "unknown"}"
+      puts "battery:      #{safe { client.battery_level.try { |level| "#{level}%" } } || "unknown"}"
+      begin
+        if data = client.transport.read(Disto::Protocol::BASIC_MEASUREMENT_VALUES)
+          if event = Disto::Protocol.decode(Disto::Protocol::BASIC_MEASUREMENT_VALUES, data)
+            puts "measurement:  #{format_event(event, formatter)}"
+          else
+            puts "measurement:  #{data.map { |byte| "%02x" % byte }.join(' ')}"
+          end
         end
+      rescue
       end
-    rescue
     end
-    client.disconnect
   end
 
   private def self.read(argv : Array(String)) : Nil
@@ -282,15 +328,16 @@ module Disto::CLI
       STDERR.puts "missing characteristic UUID"
       exit 2
     end
-    client = connect(address)
-    data = client.transport.read(uuid)
-    if data
-      puts data.map { |byte| "%02x" % byte }.join(' ')
-      if event = Disto::Protocol.decode(uuid, data)
-        puts format_event(event)
+    with_client(address) do |client|
+      data = client.transport.read(uuid)
+      if data
+        puts data.map { |byte| "%02x" % byte }.join(' ')
+        if event = Disto::Protocol.decode(uuid, data)
+          puts format_event(event)
+        end
+      else
+        puts "no value"
       end
-    else
-      puts "no value"
     end
   end
 
@@ -299,27 +346,30 @@ module Disto::CLI
     auto = !argv.delete("--auto").nil?
     address = optional_address(argv, auto)
     interval_ms = argv.shift?.try(&.to_i?) || 1000
-    client = connect(address)
-    puts "model:   #{safe { client.model_name } || "?"}"
-    puts "battery: #{safe { client.battery_level.try { |level| "#{level}%" } } || "?"}"
-    puts "notify:  #{client.subscribed.size} subscribed, #{client.subscribe_failures.size} failed"
-    puts "polling 010d every #{interval_ms} ms (Ctrl-C to stop)"
-    last : Bytes? = nil
-    loop do
-      begin
-        data = client.transport.read(Disto::Protocol::BASIC_MEASUREMENT_VALUES, 3.seconds)
-        if data && data != last
-          last = data
-          if event = Disto::Protocol.decode(Disto::Protocol::BASIC_MEASUREMENT_VALUES, data)
-            puts format_event(event, formatter)
-          else
-            puts data.map { |byte| "%02x" % byte }.join(' ')
+    with_client(address) do |client|
+      puts "model:   #{safe { client.model_name } || "?"}"
+      puts "battery: #{safe { client.battery_level.try { |level| "#{level}%" } } || "?"}"
+      puts "notify:  #{client.subscribed.size} subscribed, #{client.subscribe_failures.size} failed"
+      puts "polling 010d every #{interval_ms} ms (Ctrl-C to quit and disconnect)"
+      quit = false
+      Signal::INT.trap { quit = true }
+      last : Bytes? = nil
+      until quit
+        begin
+          data = client.transport.read(Disto::Protocol::BASIC_MEASUREMENT_VALUES, 3.seconds)
+          if data && data != last
+            last = data
+            if event = Disto::Protocol.decode(Disto::Protocol::BASIC_MEASUREMENT_VALUES, data)
+              puts format_event(event, formatter)
+            else
+              puts data.map { |byte| "%02x" % byte }.join(' ')
+            end
           end
+        rescue e
+          puts "read error: #{e.message}"
         end
-      rescue e
-        puts "read error: #{e.message}"
+        sleep interval_ms.milliseconds
       end
-      sleep interval_ms.milliseconds
     end
   end
 
@@ -328,15 +378,20 @@ module Disto::CLI
     auto = !argv.delete("--auto").nil?
     address = optional_address(argv, auto)
     command = argv.shift?
-    client = connect(address)
-    puts "notify: #{client.subscribed.size} subscribed, #{client.subscribe_failures.size} failed"
-    client.startup
-    sleep 0.4.seconds
-    client.send_command(command) if command
-    puts "watching #{address || "DISTO"} (Ctrl-C to stop)"
-    loop do
-      if event = client.next_event(1.second)
-        puts format_event(event, formatter)
+    with_client(address) do |client|
+      puts "notify: #{client.subscribed.size} subscribed, #{client.subscribe_failures.size} failed"
+      client.startup
+      sleep 0.4.seconds
+      client.send_command(command) if command
+
+      quit = false
+      Signal::INT.trap { quit = true }
+      puts "watching #{address || client.address || "DISTO"} " \
+           "(Ctrl-C to quit and disconnect)"
+      until quit
+        if event = client.next_event(1.second)
+          puts format_event(event, formatter)
+        end
       end
     end
   end
@@ -346,8 +401,10 @@ module Disto::CLI
     auto = !argv.delete("--auto").nil?
     address = optional_address(argv, auto)
     command = argv.shift? || Disto::Protocol::Command::TRIGGER
-    client = connect(address)
-    if measurement = client.trigger(command, 15.seconds)
+    measurement = with_client(address) do |client|
+      client.trigger(command, 15.seconds)
+    end
+    if measurement
       puts formatter.format_measurement(measurement)
     else
       STDERR.puts "no measurement received for #{command}"
@@ -367,13 +424,25 @@ module Disto::CLI
       STDERR.puts "cmd needs at least one COMMAND"
       exit 2
     end
-    client = connect(address)
-    commands.each { |command| client.send_command(command) }
-    deadline = Time.instant + 5.seconds
-    while Time.instant < deadline
-      if event = client.next_event(500.milliseconds)
-        puts format_event(event)
+    with_client(address) do |client|
+      commands.each { |command| client.send_command(command) }
+      deadline = Time.instant + 5.seconds
+      while Time.instant < deadline
+        if event = client.next_event(500.milliseconds)
+          puts format_event(event)
+        end
       end
+    end
+  end
+
+  # Connect for a one-shot command and always release the device afterwards,
+  # so the CLI does not leave the DISTO connected (or trusted) after it exits.
+  private def self.with_client(address : String?, & : Disto::Client -> T) : T forall T
+    client = connect(address)
+    begin
+      yield client
+    ensure
+      client.release
     end
   end
 

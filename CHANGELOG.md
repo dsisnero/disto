@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows
 - `make native`, `make build-btleplug`, `make test-btleplug` and
   `make clean-native`; `DISTO_TRANSPORT=bluez` selects the BlueZ default.
 - `Disto::DeviceDump`: pure parser for native device snapshots.
+- `disto disconnect` (alias `release`): disconnect and clear BlueZ's trusted
+  flag so the device is free for another host (`--auto` or the cached address
+  when no address is given).
+- One-shot CLI commands release the device when they exit; `watch`, `poll`,
+  `auto` and `serve` quit and release on Ctrl-C.
 - Replaces the earlier ALLBlue prototype, whose Linux GATT open never completed.
 
 ## [0.1.0] - 2026-12-09

@@ -223,6 +223,11 @@ bin/disto scan 10
 # Connect and print model / manufacturer / battery
 bin/disto info AA:BB:CC:DD:EE:FF
 
+# Disconnect and stop BlueZ from reconnecting (no address = cached address)
+bin/disto disconnect
+bin/disto disconnect AA:BB:CC:DD:EE:FF
+bin/disto disconnect --auto
+
 # Stream everything the device sends
 bin/disto watch AA:BB:CC:DD:EE:FF
 bin/disto watch AA:BB:CC:DD:EE:FF "raiseEvent 300"
@@ -260,6 +265,12 @@ Units: `m`, `mm`, `cm`, `ft`, `in`, `ft-in`. Hardware accuracy is fixed
 
 `trigger`/`measure` send `raiseEvent 300` then `raiseEvent 10` and wait for a
 measurement. Pass another event explicitly if your firmware differs.
+
+One-shot commands (`info`, `read`, `cmd`, `trigger`, `event`, `probe-events`)
+release the device when they finish: on BlueZ they clear the trusted flag so
+`bluetoothd` does not reconnect behind your back. `watch`, `poll`, `auto` and
+`serve` release on Ctrl-C. Use `disto disconnect` to free the DISTO for another
+host without touching `bluetoothctl`.
 
 ## Library
 
