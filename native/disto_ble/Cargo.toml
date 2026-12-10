@@ -1,0 +1,19 @@
+[package]
+name = "disto_ble"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+description = "C ABI Bluetooth LE bridge for the disto Crystal client"
+
+[lib]
+name = "disto_ble"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+btleplug = "0.13.5"
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+[profile.release]
+strip = true

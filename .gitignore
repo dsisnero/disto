@@ -13,3 +13,6 @@ temp/
 /.shards/
 *.dwarf
 vendor/
+
+# Native bridge build output
+native/disto_ble/target/

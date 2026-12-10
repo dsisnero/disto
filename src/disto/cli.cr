@@ -457,21 +457,21 @@ module Disto::CLI
   end
 
   private def self.new_transport : Disto::Transport
-    {% if flag?(:allblue) %}
-      if ENV["DISTO_TRANSPORT"]? == "allblue"
-        Disto::Transport::Allblue.new
-      else
+    {% if flag?(:btleplug) %}
+      if ENV["DISTO_TRANSPORT"]? == "bluez"
         {% if flag?(:linux) %}
           Disto::Transport::BlueZ.new
         {% else %}
-          Disto::Transport::Allblue.new
+          raise "The BlueZ transport is Linux-only."
         {% end %}
+      else
+        Disto::Transport::Btleplug.new
       end
     {% elsif flag?(:linux) %}
       Disto::Transport::BlueZ.new
     {% else %}
       raise "The native BlueZ transport is Linux-only. " \
-            "Build with -Dallblue for the cross-platform transport."
+            "Build with -Dbtleplug for the cross-platform transport."
     {% end %}
   end
 

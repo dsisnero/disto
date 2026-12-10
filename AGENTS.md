@@ -7,9 +7,9 @@
 > history.
 
 Crystal client and CLI for **Leica DISTO** laser distance meters over Bluetooth
-LE (Linux/BlueZ today), including BLE app-mode triggering, auto-connect
-supervision with fibers/channels, unit formatting, a command catalogue, and a
-local web UI.
+LE (Linux/BlueZ, plus a cross-platform btleplug bridge), including BLE app-mode
+triggering, auto-connect supervision with fibers/channels, unit formatting, a
+command catalogue, and a local web UI.
 
 ## Commands
 
@@ -20,6 +20,8 @@ make format    # crystal tool format src spec
 make lint      # format check + ameba src spec
 make test      # crystal spec
 make build     # shards build -> bin/disto
+make native    # cargo build the btleplug C ABI -> native/disto_ble/target
+make build-btleplug  # -> bin/disto-btleplug (cross-platform transport)
 make clean     # remove ./temp/* scratch artifacts
 ```
 

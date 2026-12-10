@@ -1,4 +1,8 @@
-.PHONY: install update format lint test build clean allblue build-allblue test-allblue clean-allblue
+.PHONY: install update format lint lint-native test build clean native build-btleplug test-btleplug clean-native
+
+BTLE_DIR := native/disto_ble
+BTLE_LIB := $(CURDIR)/$(BTLE_DIR)/target/release
+BTLE_LDFLAGS := -L$(BTLE_LIB) -ldisto_ble -Wl,-rpath,$(BTLE_LIB)
 
 install:
 	shards install
@@ -22,16 +26,18 @@ build:
 clean:
 	rm -rf ./temp/*
 
-allblue:
-	./scripts/fetch-allblue.sh
+native:
+	cargo build --release --manifest-path $(BTLE_DIR)/Cargo.toml
 
-build-allblue: allblue
-	crystal build src/cli.cr -Dallblue -o bin/disto-allblue \
-		--link-flags "-L$(CURDIR)/vendor/allblue/lib -lallblue_shim -lallblue -Wl,-rpath,$(CURDIR)/vendor/allblue/lib"
+lint-native:
+	cargo fmt --check --manifest-path $(BTLE_DIR)/Cargo.toml
 
-test-allblue: allblue
-	crystal spec -Dallblue \
-		--link-flags "-L$(CURDIR)/vendor/allblue/lib -lallblue_shim -lallblue -Wl,-rpath,$(CURDIR)/vendor/allblue/lib"
+build-btleplug: native
+	crystal build src/cli.cr -Dbtleplug -o bin/disto-btleplug \
+		--link-flags "$(BTLE_LDFLAGS)"
 
-clean-allblue:
-	rm -rf vendor/allblue
+test-btleplug: native
+	crystal spec -Dbtleplug --link-flags "$(BTLE_LDFLAGS)"
+
+clean-native:
+	rm -rf $(BTLE_DIR)/target

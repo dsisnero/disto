@@ -5,10 +5,10 @@ back to a known-good state.
 
 ## Where we are
 
-- **Current focus:** Linux BlueZ transport (working) plus an ALLBlue C11
-  cross-platform transport prototype (scan works; GATT open pending). Verified
-  BLE app mode: discovery, bonding, `raiseEvent` triggering, fiber/channel
-  auto-connect, unit/precision formatting, command catalogue and local web UI.
+- **Current focus:** Linux BlueZ transport (working) plus a cross-platform
+  btleplug transport (`native/disto_ble`, working on Linux). Verified BLE app
+  mode: discovery, bonding, `raiseEvent` triggering, fiber/channel auto-connect,
+  unit/precision formatting, command catalogue and local web UI.
 - **Next up:**
   1. Identify the effects of accepted `raiseEvent 0–3` and `14–29` (laser on/off,
      tracking, keys?) and add named commands. `raiseEvent 13` drops the link.
@@ -19,15 +19,16 @@ back to a known-good state.
      the X3 keepalive `400`. Laser control is still unresolved.
   2. Broadcast measurements to multiple web/SSE clients instead of competing
      consumers.
-  3. Implement macOS CoreBluetooth and Windows WinRT transports behind
-     `Disto::Transport`.
+  3. Test `Disto::Transport::Btleplug` on macOS (CoreBluetooth) and Windows
+     (WinRT): `make native && make build-btleplug`, then `scan`/`info`.
   4. Add auto/web specs backed by a fake transport.
-  5. Finish the ALLBlue transport: use its access/pairing API (or test on
-     macOS/Windows); `open_ble` currently returns `In Progress` on Linux/X4
-     even while the device advertises.
-- **Known good state:** `make lint`, `make test` (29 examples) and `make build`
-  pass. Firmware `1.2.1.49` was observed during development; the user later
-  updated to the latest release, so re-check with
+  5. Package the btleplug build: bundle `libdisto_ble` (or switch to the
+     `staticlib` output) so `bin/disto-btleplug` does not depend on the cargo
+     target directory.
+- **Known good state:** `make lint`, `make test` (34 examples), `make build`,
+  `make native`, `make build-btleplug` and `make test-btleplug` pass. Firmware
+  `1.2.1.49` was observed during development; the user later updated to the
+  latest release, so re-check with
   `bin/disto cmd <address> "getSoftwareVersion app"`.
 - **Device notes:** the X4-1 needs a bond (`AUTH ENCRYPT`); commands are ASCII +
   CRLF on characteristic `0120`, replies on `0121`/`0122`, measurements on
@@ -89,5 +90,7 @@ Take the first unchecked item in **Next up**. For each feature:
 - Linux only for now: BlueZ + system D-Bus + `libdbus-1.so.3`.
 - `bluez` tools (`bluetoothctl`, `hcitool`, `gatttool`) are useful for
   diagnostics but not required at runtime.
+- The btleplug bridge needs `libdbus-1-dev` at build time on Linux and links
+  `libdisto_ble` with an rpath into `native/disto_ble/target/release`.
 - Firmware updates are **only** through the official Leica DISTO Plan mobile
   app; never flash from this repo.

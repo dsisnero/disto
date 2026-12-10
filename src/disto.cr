@@ -1,6 +1,7 @@
 require "./disto/protocol"
 require "./disto/format"
 require "./disto/transport"
+require "./disto/device_dump"
 require "./disto/client"
 require "./disto/auto"
 require "./disto/commands"
@@ -11,8 +12,8 @@ require "./disto/hid"
   require "./disto/transport/bluez"
 {% end %}
 
-{% if flag?(:allblue) %}
-  require "./disto/transport/allblue"
+{% if flag?(:btleplug) %}
+  require "./disto/transport/btleplug"
 {% end %}
 
 # Crystal client for Leica DISTO laser distance meters.

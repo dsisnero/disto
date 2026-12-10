@@ -6,9 +6,9 @@
 - Linux with BlueZ (`bluetoothd`) and the system D-Bus
 - `libdbus-1.so.3` (pulled in by BlueZ; `libdbus-1-3` on Debian/Ubuntu)
 - Optional diagnostics: `bluetoothctl`, `hcitool`, `gatttool`
-
-The binding links the runtime soname directly, so `libdbus-1-dev` is not
-required to build.
+- Optional cross-platform transport: Rust/cargo and `libdbus-1-dev` (only for
+  `make native`; the BlueZ binary links the runtime soname directly and does
+  not need the `-dev` package)
 
 ## Build and test
 
@@ -75,29 +75,28 @@ src/cli.cr                   executable entry point
 spec/                        pure + fake-transport specs
 ```
 
-## ALLBlue transport (prototype)
+## Cross-platform transport (btleplug)
 
-`Disto::Transport::Allblue` binds the MIT-licensed
-[ALLBlue](https://github.com/fewensa/allblue) C11 ABI, which covers BLE on
-Windows, macOS, Linux, iOS and Android. A small C shim
-(`shims/allblue_shim.c`) owns discovery callbacks so Crystal never executes on
-an allblue driver thread.
+`Disto::Transport::Btleplug` calls `native/disto_ble`, a small Rust crate that
+exposes the BSD-3 licensed [btleplug](https://github.com/deviceplug/btleplug)
+crate as a blocking C ABI (`native/disto_ble/include/disto_ble.h`). btleplug
+covers Linux/BlueZ, macOS/CoreBluetooth and Windows/WinRT.
 
 ```bash
-make allblue          # fetch liballblue 0.2.10 + build the shim
-make build-allblue    # -> bin/disto-allblue
-DISTO_TRANSPORT=allblue ./bin/disto-allblue scan 10
+sudo apt install libdbus-1-dev   # Linux build dependency only
+make native                      # cargo build --release
+make build-btleplug              # -> bin/disto-btleplug
+DISTO_TRANSPORT=btleplug ./bin/disto-btleplug scan 10
 ```
 
-Status on the tested Linux/X4 setup (allblue 0.2.10):
+The bridge owns a Tokio runtime and one notification reader task per channel;
+Crystal only makes blocking calls and never executes on a Rust thread.
 
-- **scan works** and finds the DISTO with its service UUIDs.
-- `open_ble` returns `In Progress` for the DISTO even when it is advertising;
-  this is the access/pairing path, not the scan path. BlueZ remains the
-  working Linux transport.
-- Pairing/bonding is left to the OS; allblue does not expose a simple pairing
-  API. The next step is its `allblue_request_access`/pairing-dialog API or an
-  upstream fix; macOS/Windows need separate testing.
+Verified on Linux with the X4-1 (firmware 1.2.1.49): scan, GATT discovery,
+`info`, `cmd`, `watch`, `auto` and `trigger` all behave like the BlueZ
+transport (`010d` indications decode to the same measurements). Pairing is
+owned by the OS; bond once with `bluetoothctl pair` (Linux) or system settings
+(macOS/Windows) before connecting. macOS and Windows are untested.
 
 ## Adding a transport
 

@@ -8,11 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- ALLBlue (MIT, Rust core, C11 ABI) cross-platform BLE transport prototype:
-  scanning and device enumeration work; GATT open is pending on the tested
-  Linux/X4 setup.
-- `make allblue`, `make build-allblue`, `make test-allblue`; the C shim keeps
-  allblue discovery callbacks out of the Crystal runtime.
+- Cross-platform BLE transport (`Disto::Transport::Btleplug`) over a Rust
+  bridge (`native/disto_ble`) exposing btleplug as a blocking C ABI. Verified
+  on Linux/X4-1: scan, GATT discovery, `info`, `cmd`, `watch`, `auto` and
+  `trigger`. macOS/Windows are untested; pairing is owned by the OS.
+- `make native`, `make build-btleplug`, `make test-btleplug` and
+  `make clean-native`; `DISTO_TRANSPORT=bluez` selects the BlueZ default.
+- `Disto::DeviceDump`: pure parser for native device snapshots.
+- Replaces the earlier ALLBlue prototype, whose Linux GATT open never completed.
 
 ## [0.1.0] - 2026-12-09
 

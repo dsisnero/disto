@@ -22,15 +22,14 @@ DISTO X-series BLE profile (X3/X4 share the same GATT service as the D2 family).
 | Platform | Transport | Status |
 |----------|-----------|--------|
 | Linux    | BlueZ over D-Bus (`libdbus`) | **working** |
-| Cross-platform (Win/mac/Linux/iOS/Android) | ALLBlue C11 ABI (Rust) | **prototype** — scan works; GATT open pending |
-| macOS    | CoreBluetooth | not implemented |
-| Windows  | WinRT Bluetooth LE | not implemented |
+| Linux/macOS/Windows | btleplug C ABI (`native/disto_ble`) | **working on Linux**, macOS/Windows untested |
 | iOS      | — | **not possible in Crystal** |
 
-Crystal has no cross-platform BLE library. `Disto::Transport::Allblue` uses the
-MIT-licensed [ALLBlue](https://github.com/fewensa/allblue) C11 library as the
-cross-platform seam; BlueZ remains the working Linux backend. See
-[Adding a backend](#adding-a-backend).
+Crystal has no cross-platform BLE library. `Disto::Transport::Btleplug` calls a
+small C ABI implemented in Rust over the BSD-3 licensed
+[btleplug](https://github.com/deviceplug/btleplug) crate, which covers Linux
+(BlueZ), macOS (CoreBluetooth) and Windows (WinRT). BlueZ remains the default
+Linux transport; see [Cross-platform transport](#cross-platform-transport).
 
 **iOS:** Crystal cannot compile or run on iOS (no Apple target/runtime). An iOS
 app must be written in Swift; the GATT UUIDs, packet layout and command strings
@@ -170,7 +169,16 @@ classic single-letter set is rejected.
 ```sh
 shards install
 shards build            # -> bin/disto
-crystal spec            # 25 examples
+crystal spec            # 34 examples
+```
+
+Cross-platform transport (optional native bridge):
+
+```sh
+sudo apt install libdbus-1-dev   # Linux build dependency of the Rust bridge
+make native                      # cargo build --release
+make build-btleplug              # -> bin/disto-btleplug
+make test-btleplug
 ```
 
 Runtime requirements (Linux):
@@ -179,8 +187,26 @@ Runtime requirements (Linux):
 - the D-Bus system bus
 - `libdbus-1.so.3` (already pulled in by BlueZ; `libdbus-1-3` on Debian/Ubuntu)
 
-The binding links the runtime soname directly, so the `-dev` package is not
-needed to build.
+The BlueZ binding links the runtime soname directly, so `libdbus-1-dev` is only
+needed to build the Rust bridge (`make native`), not `bin/disto` itself.
+
+## Cross-platform transport
+
+`bin/disto-btleplug` uses the same CLI, but BLE goes through
+`native/disto_ble`: a Rust crate that exposes a blocking C ABI over btleplug.
+Set `DISTO_TRANSPORT=btleplug` when a binary is built with `-Dbtleplug` (the
+`disto-btleplug` binary defaults to it; `DISTO_TRANSPORT=bluez` switches back).
+
+```sh
+DISTO_TRANSPORT=btleplug ./bin/disto-btleplug info --auto
+DISTO_TRANSPORT=btleplug ./bin/disto-btleplug trigger F8:85:5C:59:F6:31
+```
+
+Pairing is owned by the OS: bond the DISTO once (`bluetoothctl pair` on Linux,
+system Bluetooth settings on macOS/Windows) before connecting. The bridge links
+`libdisto_ble` with an rpath into `native/disto_ble/target/release`, so it runs
+from the repository; for distribution, bundle that shared library or build the
+`staticlib` variant.
 
 ## CLI
 
@@ -309,7 +335,11 @@ src/disto/commands.cr          command catalogue from the official SDK
 src/disto/web.cr               local HTTP/SSE dashboard
 src/disto/dbus.cr              small MIT libdbus binding (Linux)
 src/disto/transport/bluez.cr   BlueZ GATT client over D-Bus
+src/disto/transport/btleplug.cr     cross-platform transport over the C ABI
+src/disto/transport/btleplug_ffi.cr Crystal binding for native/disto_ble
+src/disto/device_dump.cr       parsing of native device snapshots
 src/disto/transport/fake.cr    in-memory transport for specs
+native/disto_ble/              Rust bridge exposing btleplug as a C ABI
 src/disto/cli.cr               command-line front end
 ```
 

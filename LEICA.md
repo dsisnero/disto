@@ -79,6 +79,19 @@ to send one event, or `bin/disto probe-events` to sweep a range. Add `--watch`
 to announce each event before sending it (with `--pause=MS`) for visual
 observation.
 
+### Transport parity (btleplug)
+
+The cross-platform transport (`DISTO_TRANSPORT=btleplug`) was verified against
+the same X4-1: scan, GATT discovery, `getSoftwareVersion app`,
+`raiseEvent 100/300/10`, replies on `0121`/`0122` and measurements on `010d`
+match the BlueZ transport byte for byte. `010c`, `2a29` and `2a19` reads return
+the same model, manufacturer and battery values.
+
+Observed firmware behavior, independent of transport: the X4 does not always
+emit a fresh `010d` indication for `raiseEvent 10` when the reading is
+unchanged. Move the device to a different target (or press the measure key) to
+force a new packet; a re-trigger at the identical distance can be silent.
+
 ### Independent findings (d2relay, Disto_Control)
 
 The X3 reverse-engineering in [sedlak477/d2relay](https://github.com/sedlak477/d2relay)
