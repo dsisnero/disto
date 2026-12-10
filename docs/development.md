@@ -26,7 +26,7 @@ On macOS `make build` compiles the BlueZ transport, which cannot run there.
 Build the btleplug bridge instead:
 
 ```bash
-make macos          # make native + make build-btleplug -> bin/disto-btleplug
+make macos          # make native + make build -> bin/disto
 ```
 
 ## Public API
@@ -78,7 +78,7 @@ hardware.
 
 5. Low battery drops the link; use fresh alkaline AAs.
 
-macOS has no `bluetoothctl`; run `bin/disto-btleplug info --auto` once and
+macOS has no `bluetoothctl`; run `bin/disto info --auto` once and
 accept the system pairing prompt instead of steps 2–3, then trigger as usual.
 See [macos.md](macos.md).
 
@@ -135,13 +135,18 @@ covers Linux/BlueZ, macOS/CoreBluetooth and Windows/WinRT.
 
 ```bash
 sudo apt install libdbus-1-dev   # Linux build dependency only
-make native                      # cargo build --release
-make build-btleplug              # -> bin/disto-btleplug
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug scan 10
+make build                       # native bridge + bin/disto (btleplug default)
+./bin/disto scan 10              # btleplug over BlueZ
+DISTO_TRANSPORT=bluez ./bin/disto scan 10   # native BlueZ backend
+make build-bluez                 # BlueZ-only binary, no Rust required
 ```
 
 The bridge owns a Tokio runtime and one notification reader task per channel;
 Crystal only makes blocking calls and never executes on a Rust thread.
+
+btleplug is the default transport on every platform; the native BlueZ backend
+remains available (and is the only option in a `make build-bluez` binary)
+because it needs no native library.
 
 Verified on Linux with the X4-1 (firmware 1.2.1.49): scan, GATT discovery,
 `info`, `cmd`, `watch`, `auto` and `trigger` all behave like the BlueZ
@@ -154,7 +159,7 @@ Verified on macOS 27.0.1 (arm64) with the same X4-1: `scan`, `info`, `probe`,
   `scan` prints `83bfe968-…` instead of `AA:BB:CC:…`. The value is stable on
   that machine only.
 - Bluetooth access is a per-application privacy prompt. The permission belongs
-  to the terminal that launched the binary, not to `bin/disto-btleplug`.
+  to the terminal that launched the binary, not to `bin/disto`.
 
 Pairing is owned by the OS; bond once with `bluetoothctl pair` (Linux) or the
 system pairing prompt (macOS) before connecting. Windows/WinRT is untested.

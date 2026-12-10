@@ -3,23 +3,26 @@
 ## Gates
 
 ```bash
-make lint    # format check + ameba src spec
+make lint    # format check (src spec examples) + ameba src spec
 make test    # crystal spec
-make build   # shards build
+make build   # native bridge + bin/disto
 ```
 
 All three must pass before a commit. Specs are excluded from Ameba but still
 formatted.
 
-When the native bridge or the btleplug transport changes, also run:
+`make build` now requires Rust/cargo, because the default binary uses the
+btleplug bridge. On a Linux host without Rust, `make build-bluez` builds the
+BlueZ-only binary instead; then the default gates still cover the change.
+
+When the native bridge changes, also run:
 
 ```bash
 make lint-native      # cargo fmt --check
 make test-btleplug    # crystal spec -Dbtleplug
-make build-btleplug   # -> bin/disto-btleplug
 ```
 
-These need Rust/cargo and `libdbus-1-dev` on Linux; the default gates do not.
+These need `libdbus-1-dev` at build time on Linux.
 
 ## Test layers
 
@@ -96,10 +99,10 @@ Repeat the same flow through the cross-platform bridge:
 
 ```bash
 make native
-make build-btleplug
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug scan 10
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug info --auto
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug cmd <address> \
+make build
+DISTO_TRANSPORT=btleplug ./bin/disto scan 10
+DISTO_TRANSPORT=btleplug ./bin/disto info --auto
+DISTO_TRANSPORT=btleplug ./bin/disto cmd <address> \
   "getSoftwareVersion app"
 ```
 

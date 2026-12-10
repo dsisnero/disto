@@ -30,15 +30,16 @@ back to a known-good state.
   5. Broadcast measurements to multiple web/SSE clients instead of competing
      consumers.
   6. Test `Disto::Transport::Btleplug` on Windows (WinRT): `make native &&
-     make build-btleplug`, then `scan`/`info`.
+     make build`, then `scan`/`info`.
   7. Package the btleplug build: bundle `libdisto_ble` (or switch to the
-     `staticlib` output) so `bin/disto-btleplug` does not depend on the cargo
+     `staticlib` output) so `bin/disto` does not depend on the cargo
      target directory. The install name is now `@rpath`-based, so only the rpath
      and the dylib location need deciding.
-- **Known good state:** `make lint`, `make test` (76 examples), `make build`,
-  `make native`, `make build-btleplug`, `make test-btleplug`, `make macos` and
+- **Known good state:** `make lint`, `make test` (76 examples), `make build`
+  (btleplug default), `make native`, `make test-btleplug`, `make macos` and
   `make example` pass on macOS 27.0.1 (arm64) after `make clean-native`; the
-  Linux gates last passed before the session-API change, so re-run them.
+  Linux gates last passed before the session-API change and the btleplug
+  default switch, so re-run them.
 - **Device notes:** the unit is a DISTO X4-1, but the **latest firmware reports
   `X3-1` on `010c`** and exposes only the X3 GATT table (`010c`, `010d`,
   `010f`, `0110`–`0112`, `0120`–`0122`; no `0101`–`0109`). It needs the OS bond
@@ -89,9 +90,9 @@ bin/disto cmd <address> "getSoftwareVersion app"
 On macOS (CoreBluetooth, no MAC addresses):
 
 ```bash
-./bin/disto-btleplug scan 8                # lists a per-Mac UUID
-./bin/disto-btleplug info --auto           # model/battery + pairing prompt
-./bin/disto-btleplug measure --auto        # raiseEvent 300 then 10
+./bin/disto scan 8                # lists a per-Mac UUID
+./bin/disto info --auto           # model/battery + pairing prompt
+./bin/disto measure --auto        # raiseEvent 300 then 10
 ```
 
 The DISTO advertises only when its Bluetooth icon is on and it is not connected
@@ -109,13 +110,16 @@ Take the first unchecked item in **Next up**. For each feature:
 
 ## Environment notes
 
-- Linux is the primary platform: BlueZ + system D-Bus + `libdbus-1.so.3`.
-- macOS works through the btleplug bridge (CoreBluetooth): `make macos`, then
-  `bin/disto-btleplug`. Setup, permission and troubleshooting live in
-  [macos.md](macos.md). Windows is unverified.
+- btleplug is the default transport on all platforms: `make build` produces
+  `bin/disto` with the Rust bridge (Linux/BlueZ, macOS/CoreBluetooth,
+  Windows/WinRT). `make build-bluez` makes a BlueZ-only binary without Rust.
+- Linux runtime: BlueZ + system D-Bus + `libdbus-1.so.3`; build-time
+  `libdbus-1-dev` for the bridge.
+- macOS: setup, per-terminal Bluetooth permission, the HID-bond quirk and
+  troubleshooting live in [macos.md](macos.md). Windows is unverified.
 - `bluez` tools (`bluetoothctl`, `hcitool`, `gatttool`) are useful for
   diagnostics but not required at runtime.
-- The btleplug bridge needs `libdbus-1-dev` at build time on Linux and links
-  `libdisto_ble` with an rpath into `native/disto_ble/target/release`.
+- `libdisto_ble` is linked with an `@rpath` into
+  `native/disto_ble/target/release` on macOS and an rpath on Linux.
 - Firmware updates are **only** through the official Leica DISTO Plan mobile
   app; never flash from this repo.

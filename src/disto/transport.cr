@@ -73,8 +73,10 @@ module Disto
 
     # Build the transport this platform and build can actually use.
     #
-    # A binary built with `-Dbtleplug` prefers the btleplug bridge (that is what
-    # `bin/disto-btleplug` means, on Linux too); otherwise Linux uses BlueZ.
+    # btleplug is the default everywhere it is compiled in, because it covers
+    # Linux (BlueZ), macOS (CoreBluetooth) and Windows (WinRT) with one code
+    # path; `make build` produces such a binary. A build without `-Dbtleplug`
+    # can only use the native BlueZ transport on Linux.
     # `DISTO_TRANSPORT=bluez|btleplug` overrides either way.
     def self.default : Transport
       case ENV["DISTO_TRANSPORT"]?
@@ -98,9 +100,9 @@ module Disto
         Disto::Transport::BlueZ.new
       {% else %}
         raise Error.new(
-          "no BLE transport in this build: CoreBluetooth/WinRT need -Dbtleplug " \
-          "and the native bridge. Run `make example` (or `make build-btleplug`) " \
-          "instead of plain `crystal run`/`crystal build`."
+          "no BLE transport in this build: CoreBluetooth/WinRT and the default " \
+          "btleplug transport need -Dbtleplug plus the native bridge. " \
+          "Run `make build`."
         )
       {% end %}
     end

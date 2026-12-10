@@ -22,17 +22,16 @@ DISTO X-series BLE profile (X3/X4 share the same GATT service as the D2 family).
 
 | Platform | Transport | Status |
 |----------|-----------|--------|
-| Linux    | BlueZ over D-Bus (`libdbus`) | **working** |
-| macOS    | btleplug C ABI over CoreBluetooth (`native/disto_ble`) | **working** (see [docs/macos.md](docs/macos.md)) |
-| Linux    | btleplug C ABI over BlueZ (`native/disto_ble`) | **working** |
-| Windows  | btleplug C ABI over WinRT (`native/disto_ble`) | untested |
+| Linux    | btleplug over BlueZ (`native/disto_ble`) — **default** | **working** |
+| Linux    | native BlueZ over D-Bus (`libdbus`) — opt-in | **working** |
+| macOS    | btleplug over CoreBluetooth — **default** | **working** ([docs/macos.md](docs/macos.md)) |
+| Windows  | btleplug over WinRT — **default** | untested |
 | iOS      | — | **not possible in Crystal** |
 
-Crystal has no cross-platform BLE library. `Disto::Transport::Btleplug` calls a
-small C ABI implemented in Rust over the BSD-3 licensed
-[btleplug](https://github.com/deviceplug/btleplug) crate, which covers Linux
-(BlueZ), macOS (CoreBluetooth) and Windows (WinRT). BlueZ remains the default
-Linux transport; see [Cross-platform transport](#cross-platform-transport).
+One binary covers all three platforms: `make build` compiles the btleplug
+bridge in and selects it by default; `DISTO_TRANSPORT=bluez` switches to the
+native BlueZ backend on Linux, and `make build-bluez` produces a BlueZ-only
+binary where Rust is unavailable.
 
 **iOS:** Crystal cannot compile or run on iOS (no Apple target/runtime). An iOS
 app must be written in Swift; the GATT UUIDs, packet layout and command strings
@@ -171,28 +170,36 @@ classic single-letter set is rejected.
 
 ```sh
 shards install
-shards build            # -> bin/disto (BlueZ / Linux)
+make build              # -> bin/disto (btleplug: BlueZ/CoreBluetooth/WinRT)
 crystal spec            # 76 examples
 make example            # examples/measure.cr through Disto::Session
 ```
 
-Cross-platform transport (optional native bridge):
+`make build` compiles the single binary used on every platform: BLE goes through
+`native/disto_ble`, a Rust crate that exposes a blocking C ABI over
+[btleplug](https://github.com/deviceplug/btleplug). It needs Rust (and, on
+Linux, `libdbus-1-dev`).
 
 ```sh
 sudo apt install libdbus-1-dev   # Linux build dependency of the Rust bridge
 make native                      # cargo build --release
-make build-btleplug              # -> bin/disto-btleplug
+make build                       # -> bin/disto
 make test-btleplug
 ```
 
-On macOS the bridge is the only usable transport, so build it instead of
-`shards build`:
+Without Rust, build the BlueZ-only binary instead (Linux):
+
+```sh
+make build-bluez                 # -> bin/disto-bluez
+```
+
+macOS prerequisites:
 
 ```sh
 xcode-select --install           # clang + linker
 brew install crystal             # Crystal >= 1.22.3
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-make macos                       # make native + make build-btleplug
+make build                       # or `make macos`, which is an alias
 ```
 
 Full walkthrough, including the macOS Bluetooth permission prompt, pairing and
@@ -204,20 +211,23 @@ Runtime requirements (Linux):
 - the D-Bus system bus
 - `libdbus-1.so.3` (already pulled in by BlueZ; `libdbus-1-3` on Debian/Ubuntu)
 
-The BlueZ binding links the runtime soname directly, so `libdbus-1-dev` is only
-needed to build the Rust bridge (`make native`), not `bin/disto` itself.
+`libdbus-1-dev` is only needed to build the Rust bridge (`make native`).
 
-## Cross-platform transport
+## Transport
 
-`bin/disto-btleplug` uses the same CLI, but BLE goes through
-`native/disto_ble`: a Rust crate that exposes a blocking C ABI over btleplug.
-Set `DISTO_TRANSPORT=btleplug` when a binary is built with `-Dbtleplug` (the
-`disto-btleplug` binary defaults to it; `DISTO_TRANSPORT=bluez` switches back).
+One binary, one CLI, three platforms. `Disto::Transport.default` picks
+btleplug whenever it is compiled in — which `make build` always does — and
+falls back to the native BlueZ transport for a `make build-bluez` build on
+Linux. Force a backend with `DISTO_TRANSPORT`:
 
 ```sh
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug info --auto
-DISTO_TRANSPORT=btleplug ./bin/disto-btleplug trigger F8:85:5C:59:F6:31
+./bin/disto info --auto                    # btleplug (default)
+DISTO_TRANSPORT=bluez ./bin/disto info --auto   # native BlueZ (Linux builds)
 ```
+
+`DISTO_TRANSPORT=bluez` is useful because on Linux the BlueZ backend talks
+D-Bus directly and needs no Rust; the measurement/protocol behavior is
+identical.
 
 Pairing is owned by the OS: bond the DISTO once (`bluetoothctl pair` on Linux,
 the macOS pairing prompt / System Settings on macOS) before connecting. The
@@ -229,10 +239,10 @@ On macOS, CoreBluetooth identifies devices by a per-Mac UUID instead of a MAC
 address, and the terminal must be granted Bluetooth access:
 
 ```sh
-make macos
-./bin/disto-btleplug scan 8        # -> 83bfe968-...  -46  DISTO X4 0740471
-./bin/disto-btleplug info --auto
-./bin/disto-btleplug measure --auto
+make build
+./bin/disto scan 8        # -> 83bfe968-...  DISTO X4 0740471
+./bin/disto info --auto
+./bin/disto measure --auto
 ```
 
 See [docs/macos.md](docs/macos.md) for prerequisites, permissions,

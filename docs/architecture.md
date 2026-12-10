@@ -83,10 +83,10 @@ slices and yields between them, so one fiber never parks a scheduler thread.
 ## Platform seam
 
 `Disto::Transport` is the only place platform BLE APIs appear. macOS
-(CoreBluetooth) and Windows (WinRT) backends implement the same interface; the
-protocol, client, formatter, auto engine, CLI and web UI remain unchanged.
-`Disto::Transport.default` is the single factory: btleplug when built with
-`-Dbtleplug`, BlueZ on Linux otherwise, overridable with `DISTO_TRANSPORT`.
+(CoreBluetooth), Linux (BlueZ) and Windows (WinRT) all go through the btleplug
+bridge, which is the default; the in-process BlueZ/D-Bus backend remains as an
+opt-in that needs no native library. `Disto::Transport.default` is the single
+factory, overridable with `DISTO_TRANSPORT`.
 
 ## Device seam
 

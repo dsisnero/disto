@@ -17,12 +17,13 @@ catalogue, and a local web UI.
 ```bash
 make install   # fetch shard dependencies
 make update    # update shard dependencies
-make format    # crystal tool format src spec
+make format    # crystal tool format src spec examples
 make lint      # format check + ameba src spec
 make test      # crystal spec
-make build     # shards build -> bin/disto
+make build     # btleplug bridge -> bin/disto (default transport, needs Rust)
+make build-bluez  # BlueZ-only -> bin/disto-bluez (no Rust)
 make native    # cargo build the btleplug C ABI -> native/disto_ble/target
-make build-btleplug  # -> bin/disto-btleplug (cross-platform transport)
+make example   # run examples/measure.cr against hardware
 make clean     # remove ./temp/* scratch artifacts
 ```
 
@@ -76,8 +77,7 @@ A feature is complete only when all of the following are true:
 2. specs exist and pass (pure protocol tests where possible, fake transport for
    client/auto logic);
 3. gates pass: `make lint`, `make test`, and `make build`; for the native
-   bridge also `make lint-native`, `make test-btleplug`, and
-   `make build-btleplug`;
+   bridge also `make lint-native` and `make test-btleplug`;
 4. user-facing docs (`README.md`, `LEICA.md`, and the relevant `docs/*.md`) are
    updated;
 5. `docs/resuming.md` **Where we are** is refreshed (current focus + next up);

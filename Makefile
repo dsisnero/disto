@@ -1,4 +1,5 @@
-.PHONY: install update format lint lint-native test build clean native build-btleplug test-btleplug clean-native macos example
+.PHONY: install update format lint lint-native test build build-bluez build-btleplug \
+	native test-btleplug clean clean-native macos example
 
 BTLE_DIR := native/disto_ble
 BTLE_LIB := $(CURDIR)/$(BTLE_DIR)/target/release
@@ -11,17 +12,28 @@ update:
 	shards update
 
 format:
-	crystal tool format src spec
+	crystal tool format src spec examples
 
 lint:
-	crystal tool format --check src spec
+	crystal tool format --check src spec examples
 	ameba src spec
 
 test:
 	crystal spec
 
-build:
-	shards build
+# The default binary talks BLE through the btleplug bridge, which covers Linux
+# (BlueZ), macOS (CoreBluetooth) and Windows (WinRT). It therefore needs Rust
+# (`make native`); use `make build-bluez` where cargo is unavailable.
+build: native
+	@mkdir -p bin
+	crystal build src/cli.cr -Dbtleplug -o bin/disto \
+		--link-flags "$(BTLE_LDFLAGS)"
+	@cp bin/disto bin/disto-btleplug
+
+# BlueZ-only binary: no Rust, no shared library, Linux only.
+build-bluez:
+	@mkdir -p bin
+	crystal build src/cli.cr -o bin/disto-bluez
 
 clean:
 	rm -rf ./temp/*
@@ -32,18 +44,16 @@ native:
 lint-native:
 	cargo fmt --check --manifest-path $(BTLE_DIR)/Cargo.toml
 
-build-btleplug: native
-	@mkdir -p bin
-	crystal build src/cli.cr -Dbtleplug -o bin/disto-btleplug \
-		--link-flags "$(BTLE_LDFLAGS)"
+# Kept for older docs/scripts: `build` already includes btleplug.
+build-btleplug: build
 
 test-btleplug: native
 	crystal spec -Dbtleplug --link-flags "$(BTLE_LDFLAGS)"
 
 # macOS has no BlueZ: CoreBluetooth is reached through the btleplug bridge.
 # See docs/macos.md for prerequisites and the Bluetooth permission prompt.
-macos: build-btleplug
-	@echo "built bin/disto-btleplug (CoreBluetooth) - see docs/macos.md"
+macos: build
+	@echo "built bin/disto (CoreBluetooth via btleplug) - see docs/macos.md"
 
 # Run the public-API example (Disto::Session) against real hardware.
 example: native

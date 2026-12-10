@@ -27,7 +27,6 @@ make build
 # when touching native/disto_ble or the btleplug transport:
 make lint-native
 make test-btleplug
-make build-btleplug
 ```
 
 Update:

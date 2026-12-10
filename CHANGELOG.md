@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **btleplug is the default transport on every platform.** `make build` now
+  compiles the `-Dbtleplug` binary to `bin/disto` (Rust bridge, Linux/BlueZ,
+  macOS/CoreBluetooth, Windows/WinRT), so there is one binary and one CLI for
+  all platforms. `bin/disto-btleplug` remains as a copy for older scripts.
+- `make build-bluez` builds a BlueZ-only `bin/disto-bluez` for Linux hosts
+  without Rust; `DISTO_TRANSPORT=bluez` still forces the native backend inside
+  a btleplug build.
+- `make lint`/`make format` now cover `examples/` too.
+
 ### Added
 
 - **Device-neutral public API**: `Disto.open` / `Disto::Session`. Callers no

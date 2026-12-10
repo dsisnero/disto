@@ -35,26 +35,26 @@ Tools are missing or broken: reinstall them and `brew reinstall crystal`.
 ```sh
 git clone <repo> disto && cd disto
 shards install
-make native          # -> native/disto_ble/target/release/libdisto_ble.dylib
-make build-btleplug  # -> bin/disto-btleplug
+make build           # native bridge + bin/disto (btleplug/CoreBluetooth)
 ```
 
-`make macos` is a shortcut for the last two steps.
+`make build` runs `make native` for you. `make macos` is an alias kept for
+convenience.
 
-Use `bin/disto-btleplug` on macOS, **not** `shards build` / `bin/disto`: the
-plain target compiles the BlueZ transport and refuses to run anywhere but
-Linux.
+Do **not** use plain `shards build` / `crystal build` on macOS: without
+`-Dbtleplug` the binary contains only the BlueZ transport and refuses to run.
+`make build-bluez` exists for Linux hosts without Rust.
 
-The executable links `libdisto_ble.dylib` through an absolute rpath into
+The executable links `libdisto_ble.dylib` through an `@rpath` pointing at
 `native/disto_ble/target/release`, so `make native` must be re-run after a
 `cargo clean`, and moving/copying the repository elsewhere means rebuilding
-`bin/disto-btleplug` too.
+`bin/disto` too.
 
 ## 3. Allow Bluetooth access (once)
 
 macOS gates CoreBluetooth behind a per-application privacy prompt. The prompt
 is attributed to the **host app** — Terminal.app, iTerm2, VS Code, Ghostty, the
-agent harness, *not* `disto-btleplug`. The first `scan` triggers:
+agent harness, *not* `disto`. The first `scan` triggers:
 
 > "Terminal" would like to use Bluetooth.
 
@@ -84,7 +84,7 @@ The DISTO only advertises when it is awake and idle:
 CoreBluetooth exposes no pairing API, so the operating system owns the bond.
 The X4-1 requires an **encrypted** link before it accepts commands on `0120`.
 
-1. Run `./bin/disto-btleplug info --auto`.
+1. Run `./bin/disto info --auto`.
 2. macOS shows a **Bluetooth Pairing Request**; click **Pair**.
 3. If pairing fails, open **System Settings → Bluetooth**, find the DISTO under
    *My Devices* → **⋯ → Forget This Device**, then retry.
@@ -95,9 +95,9 @@ true, precisely because the OS handles this.
 ## 6. Connect and measure
 
 ```sh
-./bin/disto-btleplug scan 8        # discover (8 s)
-./bin/disto-btleplug info --auto   # model, manufacturer, battery, protocol
-./bin/disto-btleplug measure --auto
+./bin/disto scan 8        # discover (8 s)
+./bin/disto info --auto   # model, manufacturer, battery, protocol
+./bin/disto measure --auto
 make example                       # the same through Disto::Session
 ```
 
@@ -124,10 +124,10 @@ measurement:  0.694 m · tilt -0.51°
 Other useful forms:
 
 ```sh
-./bin/disto-btleplug measure --auto --units ft-in --precision 2
-./bin/disto-btleplug watch --auto     # stream button presses / every indication
-./bin/disto-btleplug auto 2000        # reconnect forever, trigger every 2 s
-./bin/disto-btleplug serve 8080       # local web UI with a trigger button
+./bin/disto measure --auto --units ft-in --precision 2
+./bin/disto watch --auto     # stream button presses / every indication
+./bin/disto auto 2000        # reconnect forever, trigger every 2 s
+./bin/disto serve 8080       # local web UI with a trigger button
 ```
 
 ### Running the example
@@ -192,7 +192,7 @@ ADDRESS                              RSSI  NAME
 ```
 
 The UUID is stable for a given Mac + DISTO, so you can capture it once and pass
-it explicitly (`./bin/disto-btleplug measure 83bfe968-…`). It will **not** match
+it explicitly (`./bin/disto measure 83bfe968-…`). It will **not** match
 on another Mac, and `Disto::Auto` caches whatever it last used in
 `~/.config/disto/address`.
 
@@ -204,7 +204,7 @@ on another Mac, and `Disto::Auto` caches whatever it last used in
 | empty scan, DISTO on | connected to the phone app, or asleep | close Leica DISTO Plan; press a key on the DISTO |
 | link drops after a few seconds | low battery | fresh AA cells |
 | `insufficient authentication` / write fails | not bonded / wrote too early | let the pairing prompt finish, or Forget the device and retry |
-| `dlopen(libdisto_ble.dylib …) image not found` | repo moved after build | `make native && make build-btleplug` |
+| `dlopen(libdisto_ble.dylib …) image not found` | repo moved after build | `make native && make build` |
 | `ld: library not found for -lgc` | broken Command Line Tools | `xcode-select --install`, `brew reinstall crystal` |
 
 ## What is still macOS-specific work
