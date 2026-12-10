@@ -5,15 +5,17 @@ back to a known-good state.
 
 ## Where we are
 
-- **Current focus:** device-neutral public API plus a verified macOS path.
-  `Disto.open` / `Disto::Session` hide the transport (BlueZ vs CoreBluetooth),
+- **Current focus:** one binary for every platform, and a device-neutral public
+  API. `make build` compiles the btleplug bridge and uses it by default
+  (Linux/BlueZ, macOS/CoreBluetooth, Windows/WinRT); `make build-bluez` keeps a
+  Rust-free BlueZ path. `Disto.open` / `Disto::Session` hide the transport,
   identifier format (MAC vs UUID), device dialect (`Disto::Profile`) and packet
   layout (`Disto::Reading`). Hardware-verified on macOS 27.0.1 arm64 with the
   X4-1 unit: `scan`, `info`, `probe`, `measure`, `stream` and `make example`.
 - **Next up:**
-  1. Re-verify on Linux (BlueZ) after the API change and the new startup order
-     (`raiseEvent 300` then `100`): `make lint test build`, then `bin/disto
-     info --auto` and `bin/disto measure --auto` with the same unit.
+  1. Re-verify on Linux: `make lint test build` plus `bin/disto scan`/`info`
+     (btleplug over BlueZ) and the same through `DISTO_TRANSPORT=bluez`. The
+     Linux path was last exercised before the session API and default switch.
   2. Test the legacy (D-series) dialect on real hardware. It is currently
      implemented from FablabPPR/leica-disto-transfer (`g`/`gi`/`iv`/`o`/`p`,
      bare ASCII on `0109`) and only covered by fake-transport specs.

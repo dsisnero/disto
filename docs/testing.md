@@ -95,15 +95,13 @@ bin/disto auto 3000 --units=mm --precision=1
 Expected: `trigger` prints a measurement and increments the packet counter;
 `auto` discovers, connects, triggers, and formats the value.
 
-Repeat the same flow through the cross-platform bridge:
+Repeat the same flow over the native BlueZ backend to compare:
 
 ```bash
-make native
-make build
-DISTO_TRANSPORT=btleplug ./bin/disto scan 10
-DISTO_TRANSPORT=btleplug ./bin/disto info --auto
-DISTO_TRANSPORT=btleplug ./bin/disto cmd <address> \
-  "getSoftwareVersion app"
+make build-bluez
+./bin/disto-bluez scan 10
+DISTO_TRANSPORT=bluez ./bin/disto info --auto   # same binary, other backend
+DISTO_TRANSPORT=bluez ./bin/disto cmd <address> "getSoftwareVersion app"
 ```
 
 The X4 can suppress a `010d` packet when the reading is unchanged; move the

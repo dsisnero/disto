@@ -3,14 +3,13 @@
 ## Prerequisites
 
 - Crystal `>= 1.22.3`
+- Rust/cargo `>= 1.75` for `make build` (the default binary uses the btleplug
+  bridge). `make build-bluez` avoids this on Linux.
 - Linux with BlueZ (`bluetoothd`) and the system D-Bus, **or** macOS with the
-  Xcode Command Line Tools (CoreBluetooth via the Rust bridge — see
-  [macos.md](macos.md))
-- `libdbus-1.so.3` (pulled in by BlueZ; `libdbus-1-3` on Debian/Ubuntu)
+  Xcode Command Line Tools (see [macos.md](macos.md))
+- Linux only: `libdbus-1.so.3` at runtime and `libdbus-1-dev` to build the
+  bridge (`pkg-config --modversion dbus-1`). macOS needs no dbus at all.
 - Optional diagnostics: `bluetoothctl`, `hcitool`, `gatttool`
-- Optional cross-platform transport: Rust/cargo and `libdbus-1-dev` (only for
-  `make native`; the BlueZ binary links the runtime soname directly and does
-  not need the `-dev` package). macOS needs no dbus at all.
 
 ## Build and test
 

@@ -45,14 +45,16 @@ Disto.open ──► Transport.default ──► connect ──► read MODEL_NA
 Event-level layers:
 
 ```text
-BLE ──► BlueZ ──► Protocol.decode ──► Event
+BLE ──► Transport ──► Protocol.decode ──► Event
                               │
               BasicMeasurement┴─► Formatter ──► CLI / web
 ```
 
-1. `Transport.default` prefers the btleplug bridge when the binary was built
-   with `-Dbtleplug`, otherwise BlueZ on Linux; `DISTO_TRANSPORT` overrides.
-   Both identifiers and packets are opaque strings/bytes above this seam.
+1. `Transport.default` uses the btleplug bridge, which `make build` always
+   compiles in (Linux/BlueZ, macOS/CoreBluetooth, Windows/WinRT); a
+   `make build-bluez` binary uses the in-process BlueZ backend instead.
+   `DISTO_TRANSPORT` overrides either way. Identifiers and packets are opaque
+   strings/bytes above this seam.
 2. `Session` reads `010c` to resolve a `Profile`, then subscribes to the
    characteristics and sends the startup commands that dialect expects.
 3. `Profile` decides measurement characteristic (`0101` vs `010d`), command

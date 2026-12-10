@@ -7,10 +7,12 @@
 > history.
 
 Crystal client and CLI for **Leica DISTO** laser distance meters over Bluetooth
-LE (Linux/BlueZ, plus a cross-platform btleplug bridge), including a
-device-neutral `Disto.open`/`Disto::Session` API, BLE app-mode triggering,
-auto-connect supervision with fibers/channels, unit formatting, a command
-catalogue, and a local web UI.
+LE. BLE goes through a cross-platform btleplug bridge (Linux/BlueZ,
+macOS/CoreBluetooth, Windows/WinRT) by default, with an in-process BlueZ
+backend available on Linux. Includes a device-neutral
+`Disto.open`/`Disto::Session` API, BLE app-mode triggering, auto-connect
+supervision with fibers/channels, unit formatting, a command catalogue, and a
+local web UI.
 
 ## Commands
 
