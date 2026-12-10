@@ -16,6 +16,10 @@ module Disto
   # Implementations own the BLE stack and speak in raw UUIDs/bytes; all device
   # semantics live in `Disto::Protocol` and `Disto::Client`.
   abstract class Transport
+    # Raised by non-BlueZ transports when a platform operation fails.
+    class Error < Exception
+    end
+
     # Discover DISTO devices for `duration`. A device is kept when its name
     # matches `name_prefix` (case-insensitive) or it advertises the DISTO
     # service.

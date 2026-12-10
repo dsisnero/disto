@@ -11,6 +11,10 @@ require "./disto/hid"
   require "./disto/transport/bluez"
 {% end %}
 
+{% if flag?(:allblue) %}
+  require "./disto/transport/allblue"
+{% end %}
+
 # Crystal client for Leica DISTO laser distance meters.
 #
 # `Disto::Protocol` is pure and hardware-independent; `Disto::Transport`

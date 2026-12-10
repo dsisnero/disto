@@ -22,12 +22,15 @@ DISTO X-series BLE profile (X3/X4 share the same GATT service as the D2 family).
 | Platform | Transport | Status |
 |----------|-----------|--------|
 | Linux    | BlueZ over D-Bus (`libdbus`) | **working** |
+| Cross-platform (Win/mac/Linux/iOS/Android) | ALLBlue C11 ABI (Rust) | **prototype** — scan works; GATT open pending |
 | macOS    | CoreBluetooth | not implemented |
 | Windows  | WinRT Bluetooth LE | not implemented |
 | iOS      | — | **not possible in Crystal** |
 
-Crystal has no cross-platform BLE library. The `Disto::Transport` interface is
-the seam where other platforms plug in; see [Adding a backend](#adding-a-backend).
+Crystal has no cross-platform BLE library. `Disto::Transport::Allblue` uses the
+MIT-licensed [ALLBlue](https://github.com/fewensa/allblue) C11 library as the
+cross-platform seam; BlueZ remains the working Linux backend. See
+[Adding a backend](#adding-a-backend).
 
 **iOS:** Crystal cannot compile or run on iOS (no Apple target/runtime). An iOS
 app must be written in Swift; the GATT UUIDs, packet layout and command strings

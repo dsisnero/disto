@@ -12,3 +12,4 @@ temp/
 /bin/
 /.shards/
 *.dwarf
+vendor/

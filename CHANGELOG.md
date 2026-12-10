@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- ALLBlue (MIT, Rust core, C11 ABI) cross-platform BLE transport prototype:
+  scanning and device enumeration work; GATT open is pending on the tested
+  Linux/X4 setup.
+- `make allblue`, `make build-allblue`, `make test-allblue`; the C shim keeps
+  allblue discovery callbacks out of the Crystal runtime.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

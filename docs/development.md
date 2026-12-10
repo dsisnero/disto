@@ -75,6 +75,30 @@ src/cli.cr                   executable entry point
 spec/                        pure + fake-transport specs
 ```
 
+## ALLBlue transport (prototype)
+
+`Disto::Transport::Allblue` binds the MIT-licensed
+[ALLBlue](https://github.com/fewensa/allblue) C11 ABI, which covers BLE on
+Windows, macOS, Linux, iOS and Android. A small C shim
+(`shims/allblue_shim.c`) owns discovery callbacks so Crystal never executes on
+an allblue driver thread.
+
+```bash
+make allblue          # fetch liballblue 0.2.10 + build the shim
+make build-allblue    # -> bin/disto-allblue
+DISTO_TRANSPORT=allblue ./bin/disto-allblue scan 10
+```
+
+Status on the tested Linux/X4 setup (allblue 0.2.10):
+
+- **scan works** and finds the DISTO with its service UUIDs.
+- `open_ble` returns `In Progress` for the DISTO even when it is advertising;
+  this is the access/pairing path, not the scan path. BlueZ remains the
+  working Linux transport.
+- Pairing/bonding is left to the OS; allblue does not expose a simple pairing
+  API. The next step is its `allblue_request_access`/pairing-dialog API or an
+  upstream fix; macOS/Windows need separate testing.
+
 ## Adding a transport
 
 Implement `Disto::Transport` (`scan`, `connect`, `disconnect`, `connected?`,

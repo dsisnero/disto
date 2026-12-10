@@ -15,6 +15,9 @@ local web UI).
 | `src/disto/auto.cr` | `Disto::Auto`: discovery/reconnect supervisor, event and command fibers, channels. |
 | `src/disto/dbus.cr` | Minimal MIT `libdbus` binding: connection, method calls, signal receive, value tree. |
 | `src/disto/transport/bluez.cr` | BlueZ GATT client over D-Bus; LE discovery filter, bonding, notification pump. |
+| `src/disto/transport/allblue.cr` | Cross-platform BLE transport over ALLBlue's C11 ABI (prototype). |
+| `src/disto/transport/allblue_ffi.cr` | Crystal bindings to the ALLBlue shim + C API. |
+| `shims/allblue_shim.c` | C callback boundary: discovery, device dump, BLE open. |
 | `src/disto/transport/fake.cr` | In-memory transport for specs. |
 | `src/disto/hid.cr` | Optional Classic-HID keyboard-mode reader for the X4-1. |
 | `src/disto/commands.cr` | Command catalogue recovered from the official DISTO Plan SDK. |
