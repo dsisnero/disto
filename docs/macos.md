@@ -181,7 +181,7 @@ Connected:
 `scan`, `info` and `measure` find the DISTO even while the OS holds the link.
 Such a device prints `-` instead of an RSSI because it is not advertising.
 
-You can also drop the link manually (recoverable, diagnostics only):
+You can also drop the link manually (diagnostics only):
 
 ```sh
 brew install blueutil
@@ -189,9 +189,24 @@ blueutil --disconnect f8:85:5c:59:f6:31
 ```
 
 `bin/disto disconnect` only drops our GATT link (macOS has no "untrust"
-operation in the bridge), so the HID bond may reconnect straight away;
-`blueutil --unpair` does **not** remove a connected HID record on macOS 27.
-Don't fight it — the bridge attaches to the existing link instead.
+operation in the bridge), and the OS re-opens its HID link within ~25 s while
+the bond exists. Closing it with `IOBluetoothDevice.closeConnection` behaves
+the same way.
+
+To make the Mac stop connecting **permanently**, *forget* the device:
+
+> System Settings → Bluetooth → the DISTO's ⓘ button → **Forget This Device**
+
+`blueutil --unpair` is a no-op on macOS 27: the private
+`IOBluetoothRemoveDevice` symbol it calls no longer exists in the IOBluetooth
+framework, so the command exits 0 without removing anything (verified here).
+`--unpair` with `sudo` does not help either.
+
+Note that app-mode pairing itself creates such a bond, so after forgetting, the
+first `Disto.open` that needs an encrypted link shows the pairing prompt again
+and macOS may resume holding a HID link. `native/disto_ble` attaches to that
+link via `retrieveConnectedPeripheralsWithServices`, so this costs nothing
+functionally — the device simply does not appear in a plain scan.
 
 ### Device identifiers are UUIDs, not MAC addresses
 CoreBluetooth hides the hardware address. Scans therefore print a
