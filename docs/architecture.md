@@ -36,7 +36,8 @@ BLE ──► BlueZ ──► Protocol.decode ──► Event
 1. `Auto` discovers a device by service UUID / name (LE-only scan) and connects.
 2. `Client` subscribes to the measurement characteristics and sends the
    app-mode startup sequence (`getSoftwareVersion app`, `raiseEvent 300`).
-3. `BlueZ#receive` polls the D-Bus queue non-blockingly and yields.
+3. `BlueZ#receive` polls the D-Bus queue non-blockingly and yields;
+   `Btleplug#receive` blocks in 20 ms slices on a native notification queue.
 4. `Protocol.decode` maps `010d` to `BasicMeasurement` and ASCII channels
    (`0121`/`0122`) to strings.
 5. Measurements are deduplicated and published on a channel.
@@ -55,7 +56,8 @@ BLE ──► BlueZ ──► Protocol.decode ──► Event
 
 The BlueZ receive path never blocks for a full timeout: it polls
 `connection_pop_message` with a zero timeout and sleeps between polls, so other
-fibers can run.
+fibers can run. The btleplug path likewise calls the native queue with 20 ms
+slices and yields between them, so one fiber never parks a scheduler thread.
 
 ## Platform seam
 

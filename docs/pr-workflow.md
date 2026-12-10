@@ -24,6 +24,10 @@ make format
 make lint
 make test
 make build
+# when touching native/disto_ble or the btleplug transport:
+make lint-native
+make test-btleplug
+make build-btleplug
 ```
 
 Update:
@@ -52,6 +56,7 @@ Device: <firmware / device notes, if any>
 - [ ] API/CLI implemented
 - [ ] Specs added/updated and passing
 - [ ] `make lint`, `make test`, `make build` pass
+- [ ] `make lint-native`, `make test-btleplug` pass (native bridge changes)
 - [ ] Docs updated (`README`, `LEICA`, `docs/resuming`)
 - [ ] No firmware flashing added
 - [ ] Platform-specific code stays behind `Disto::Transport`

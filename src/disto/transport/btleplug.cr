@@ -116,27 +116,40 @@ class Disto::Transport::Btleplug < Disto::Transport
     channel = @channel
     return nil unless channel
 
+    deadline = Time.instant + timeout
     buffer = Bytes.new(4096)
     uuid_buffer = Bytes.new(64)
-    got = LibC::SizeT.new(0)
-    status = LibDistoBle.next_notification(
-      channel,
-      buffer,
-      buffer.size.to_u64,
-      uuid_buffer,
-      uuid_buffer.size.to_u64,
-      timeout.total_milliseconds.to_i.clamp(0, UInt32::MAX).to_u32,
-      pointerof(got),
-    )
 
-    case status
-    when LibDistoBle::STATUS_OK
-      Notification.new(String.new(uuid_buffer.to_unsafe), buffer[0, got.to_i])
-    when LibDistoBle::STATUS_TIMEOUT, LibDistoBle::STATUS_DISCONNECTED
-      nil
-    else
-      check(status, "receive")
+    loop do
+      remaining = deadline - Time.instant
+      break if remaining <= Time::Span.zero
+
+      # Block in short slices so the Crystal scheduler can run other fibers.
+      slice_ms = remaining.total_milliseconds.to_i.clamp(1, 20)
+      got = LibC::SizeT.new(0)
+      status = LibDistoBle.next_notification(
+        channel,
+        buffer,
+        buffer.size.to_u64,
+        uuid_buffer,
+        uuid_buffer.size.to_u64,
+        slice_ms.to_u32,
+        pointerof(got),
+      )
+
+      case status
+      when LibDistoBle::STATUS_OK
+        return Notification.new(String.new(uuid_buffer.to_unsafe), buffer[0, got.to_i])
+      when LibDistoBle::STATUS_TIMEOUT
+        Fiber.yield
+      when LibDistoBle::STATUS_DISCONNECTED
+        return nil
+      else
+        check(status, "receive")
+      end
     end
+
+    nil
   end
 
   # Connect if needed and return the GATT tree as service -> characteristics.

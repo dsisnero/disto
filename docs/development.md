@@ -64,6 +64,9 @@ src/disto/protocol.cr        pure protocol decoding and commands
 src/disto/format.cr          unit/precision formatting
 src/disto/transport.cr       transport interface
 src/disto/transport/bluez.cr Linux BlueZ backend
+src/disto/transport/btleplug.cr    cross-platform backend (btleplug)
+src/disto/transport/btleplug_ffi.cr C ABI bindings for native/disto_ble
+src/disto/device_dump.cr     native device snapshot parser
 src/disto/dbus.cr            local libdbus binding
 src/disto/client.cr          high-level client
 src/disto/auto.cr            fiber/channel supervisor
@@ -72,6 +75,7 @@ src/disto/commands.cr        SDK command catalogue
 src/disto/web.cr             local web UI
 src/disto/cli.cr             CLI
 src/cli.cr                   executable entry point
+native/disto_ble/            Rust bridge: btleplug -> blocking C ABI
 spec/                        pure + fake-transport specs
 ```
 

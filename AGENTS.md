@@ -69,7 +69,9 @@ A feature is complete only when all of the following are true:
 1. the API/CLI surface is implemented;
 2. specs exist and pass (pure protocol tests where possible, fake transport for
    client/auto logic);
-3. gates pass: `make lint`, `make test`, and `make build`;
+3. gates pass: `make lint`, `make test`, and `make build`; for the native
+   bridge also `make lint-native`, `make test-btleplug`, and
+   `make build-btleplug`;
 4. user-facing docs (`README.md`, `LEICA.md`, and the relevant `docs/*.md`) are
    updated;
 5. `docs/resuming.md` **Where we are** is refreshed (current focus + next up);

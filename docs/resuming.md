@@ -87,7 +87,8 @@ Take the first unchecked item in **Next up**. For each feature:
 
 ## Environment notes
 
-- Linux only for now: BlueZ + system D-Bus + `libdbus-1.so.3`.
+- Linux is the only tested platform: BlueZ + system D-Bus + `libdbus-1.so.3`.
+  The btleplug bridge targets macOS/Windows as well but is unverified there.
 - `bluez` tools (`bluetoothctl`, `hcitool`, `gatttool`) are useful for
   diagnostics but not required at runtime.
 - The btleplug bridge needs `libdbus-1-dev` at build time on Linux and links
