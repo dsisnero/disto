@@ -23,6 +23,8 @@ make format    # crystal tool format src spec examples
 make lint      # format check + ameba src spec
 make test      # crystal spec
 make build     # btleplug bridge -> bin/disto (default transport, needs Rust)
+make release   # --release, dynamic bridge -> bin/disto-release
+make build-static  # --release + static bridge -> bin/disto-static (portable)
 make build-bluez  # BlueZ-only -> bin/disto-bluez (no Rust)
 make native    # cargo build the btleplug C ABI -> native/disto_ble/target
 make example   # run examples/measure.cr against hardware

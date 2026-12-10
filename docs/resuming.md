@@ -36,11 +36,13 @@ back to a known-good state.
      consumers.
   6. Test `Disto::Transport::Btleplug` on Windows (WinRT): `make native &&
      make build`, then `scan`/`info`.
-  7. Package the btleplug build: bundle `libdisto_ble` (or switch to the
-     `staticlib` output) so `bin/disto` does not depend on the cargo
-     target directory. The install name is now `@rpath`-based, so only the rpath
-     and the dylib location need deciding.
-- **Known good state:** `make lint`, `make test` (76 examples), `make build`
+  7. Package the btleplug build. `make build-static` already links
+     `libdisto_ble.a` (verified on macOS: `bin/disto-static` runs from `/tmp`
+     with no rpath), so what remains is choosing a shipping layout (single
+     static-bridge binary vs. bundled dylib) and, on Linux, checking the
+     `-ldbus-1`/static-libc combination. Note `crystal build --static` is
+     Linux-only (macOS has no static libc).
+- **Known good state:** `make lint`, `make test` (81 examples), `make build`
   (btleplug default), `make native`, `make test-btleplug`, `make macos` and
   `make example` pass on macOS 27.0.1 (arm64) after `make clean-native`; the
   Linux gates last passed before the session-API change and the btleplug

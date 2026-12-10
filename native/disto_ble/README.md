@@ -24,6 +24,13 @@ directory. Without that pin, macOS records cargo's `build/<hash>/out` staging
 path, which changes on every dependency edit and breaks already-built binaries
 after `make clean-native`.
 
+The crate also emits `libdisto_ble.a` (`staticlib`). `make build-static` links
+that archive instead: the Makefile copies it into
+`target/static/` (a directory containing *only* the `.a`) so `-ldisto_ble` from
+the `@[Link("disto_ble")]` annotation cannot resolve the dylib, then adds
+`-framework CoreBluetooth -framework Foundation` (macOS) or `-ldbus-1`
+(Linux). The result has no `libdisto_ble` runtime dependency.
+
 Linux needs `libdbus-1-dev` at build time (`pkg-config --modversion dbus-1`).
 macOS needs only the Xcode Command Line Tools (and Rust); CoreBluetooth comes
 from the macOS SDK, no extra package.

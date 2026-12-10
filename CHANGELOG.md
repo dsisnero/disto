@@ -16,6 +16,13 @@ All notable changes to this project are documented here. The format follows
   without Rust; `DISTO_TRANSPORT=bluez` still forces the native backend inside
   a btleplug build.
 - `make lint`/`make format` now cover `examples/` too.
+- `make release` (`--release`, dynamic bridge) and `make build-static`
+  (`--release` + the Rust `staticlib` linked in) produce `bin/disto-release`
+  and `bin/disto-static`. The static-bridge binary has no `libdisto_ble`
+  dependency and runs without the cargo target directory; verified by running
+  it from `/tmp`.
+- Note: `crystal build --static` (fully static) is Linux-only — macOS has no
+  static libc (`ld: library 'crt0.o' not found`).
 
 ### Added
 

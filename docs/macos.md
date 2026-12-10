@@ -50,6 +50,16 @@ The executable links `libdisto_ble.dylib` through an `@rpath` pointing at
 `cargo clean`, and moving/copying the repository elsewhere means rebuilding
 `bin/disto` too.
 
+For a portable binary, build the static-bridge variant:
+
+```sh
+make build-static     # -> bin/disto-static (no libdisto_ble dependency)
+cp bin/disto-static ~/bin/disto
+```
+
+It still links libc, libgc and OpenSSL dynamically; `crystal build --static`
+is not possible on macOS (no static libc).
+
 ## 3. Allow Bluetooth access (once)
 
 macOS gates CoreBluetooth behind a per-application privacy prompt. The prompt

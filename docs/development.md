@@ -19,14 +19,17 @@ make format
 make lint
 make test
 make build          # -> bin/disto
+make release        # -> bin/disto-release (--release, dynamic bridge)
+make build-static   # -> bin/disto-static (--release + static bridge)
 ```
 
-On macOS `make build` compiles the BlueZ transport, which cannot run there.
-Build the btleplug bridge instead:
+On macOS use `make build` (btleplug/CoreBluetooth); `make macos` is an alias.
+`make build-static` produces the portable variant: it links
+`libdisto_ble.a`, so there is no dylib or rpath to bundle.
 
-```bash
-make macos          # make native + make build -> bin/disto
-```
+Fully static binaries (`--static`) are Linux-only: macOS has no static libc
+(`ld: library 'crt0.o' not found`), and Crystal's `--static` needs musl or
+glibc-static on Linux.
 
 ## Public API
 

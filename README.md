@@ -171,9 +171,25 @@ classic single-letter set is rejected.
 ```sh
 shards install
 make build              # -> bin/disto (btleplug: BlueZ/CoreBluetooth/WinRT)
-crystal spec            # 76 examples
+crystal spec            # 81 examples
 make example            # examples/measure.cr through Disto::Session
 ```
+
+Optimized builds:
+
+```sh
+make release            # --release, dynamic bridge -> bin/disto-release
+make build-static       # --release + bridge linked statically -> bin/disto-static
+```
+
+`make build-static` links `libdisto_ble.a` instead of the dylib/shared object,
+so the binary has no `libdisto_ble` dependency and runs from anywhere (it still
+links libc, libgc and OpenSSL dynamically). On macOS it needs
+`-framework CoreBluetooth -framework Foundation`, which the Makefile adds.
+
+A fully static binary (`crystal build --static`) is **Linux-only**: macOS has
+no static libc, so the link fails with `library 'crt0.o' not found`. On Linux
+it additionally requires a static libc (musl or glibc-static).
 
 `make build` compiles the single binary used on every platform: BLE goes through
 `native/disto_ble`, a Rust crate that exposes a blocking C ABI over
