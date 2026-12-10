@@ -1,0 +1,14 @@
+# Local agent/tool settings
+.claude/
+
+# Local Crystal cache
+.crystal-cache/
+
+# Temporary working artifacts
+temp/
+
+# Dependency and build outputs
+/lib/
+/bin/
+/.shards/
+*.dwarf

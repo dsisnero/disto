@@ -1,0 +1,12 @@
+# Ameba configuration for disto
+Version: "1.7.0-dev"
+
+Excluded:
+  - temp/**/*
+  - lib/**/*
+  - vendor/**/*
+  - spec/**/*
+
+# Protocol decoding and the CLI dispatcher are intentionally wide switches.
+Metrics/CyclomaticComplexity:
+  Enabled: false

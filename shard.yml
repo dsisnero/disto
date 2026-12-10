@@ -1,0 +1,15 @@
+name: disto
+version: 0.1.0
+
+authors:
+  - Dominic Sisneros <dsisnero@gmail.com>
+
+description: Crystal client and CLI for Leica DISTO laser distance meters over Bluetooth LE
+
+targets:
+  disto:
+    main: src/cli.cr
+
+crystal: '>= 1.22.3'
+
+license: MIT

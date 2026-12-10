@@ -1,0 +1,12 @@
+# Grant access to the DISTO's keyboard-mode input device through a dedicated
+# group, so a user-space app can read the typed measurements.
+#
+# One-time setup:
+#   sudo groupadd -f disto
+#   sudo usermod -aG disto "$USER"     # then log out/in once
+#   sudo cp contrib/99-disto-hid.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=input
+#
+# Until you log out/in, run the app with: sg disto -c './bin/disto hid'
+SUBSYSTEM=="input", ATTRS{name}=="DISTO*Keyboard", MODE="0660", GROUP="disto"
