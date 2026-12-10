@@ -123,5 +123,8 @@ Take the first unchecked item in **Next up**. For each feature:
   diagnostics but not required at runtime.
 - `libdisto_ble` is linked with an `@rpath` into
   `native/disto_ble/target/release` on macOS and an rpath on Linux.
+- To hand the DISTO to another host, run `bin/disto disconnect` (cached
+  address by default). On BlueZ it clears the trusted flag, so `bluetoothd`
+  stops reconnecting; `hcitool con` should then show no link.
 - Firmware updates are **only** through the official Leica DISTO Plan mobile
   app; never flash from this repo.

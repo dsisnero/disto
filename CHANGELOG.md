@@ -41,7 +41,7 @@ All notable changes to this project are documented here. The format follows
   keyboard. New guide: [docs/macos.md](docs/macos.md) — toolchain install
   (Command Line Tools, Crystal, Rust), the per-terminal Bluetooth permission
   prompt, OS-owned pairing, CoreBluetooth UUID identifiers and troubleshooting.
-- `make macos` (= `make native` + `make build-btleplug`) for the macOS path.
+- `make macos` (alias of `make build`) for the macOS path.
 - `info` warns when the reported battery is below 10 %; the X4-1 drops the BLE
   link within seconds at 3 %.
 - CLI scan/auto-discovery failures now explain macOS Bluetooth permissions and
@@ -51,9 +51,14 @@ All notable changes to this project are documented here. The format follows
   bridge (`native/disto_ble`) exposing btleplug as a blocking C ABI. Verified
   on Linux/X4-1: scan, GATT discovery, `info`, `cmd`, `watch`, `auto` and
   `trigger`. Windows is untested; pairing is owned by the OS.
-- `make native`, `make build-btleplug`, `make test-btleplug` and
-  `make clean-native`; `DISTO_TRANSPORT=bluez` selects the BlueZ default.
+- `make native`, `make test-btleplug` and `make clean-native`;
+  `DISTO_TRANSPORT=bluez` selects the native BlueZ backend.
 - `Disto::DeviceDump`: pure parser for native device snapshots.
+- `disto disconnect` (alias `release`): disconnect and clear BlueZ's trusted
+  flag so the device is free for another host (`--auto` or the cached address
+  when no address is given).
+- One-shot CLI commands release the device when they exit; `watch`, `poll`,
+  `auto` and `serve` quit and release on Ctrl-C.
 - Replaces the earlier ALLBlue prototype, whose Linux GATT open never completed.
 
 ### Fixed

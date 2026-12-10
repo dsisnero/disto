@@ -58,6 +58,12 @@ module Disto
     def trust(address : String) : Nil
     end
 
+    # Disconnect and stop the platform from immediately reconnecting. On BlueZ
+    # this also clears the trusted flag; other platforms just disconnect.
+    def release(address : String) : Nil
+      disconnect
+    end
+
     # Whether the device is paired/bonded. Platforms without bonding return true.
     def bonded?(address : String) : Bool
       true

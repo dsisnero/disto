@@ -108,13 +108,24 @@ class Disto::Transport::BlueZ < Disto::Transport
   end
 
   def trust(address : String) : Nil
+    set_trusted(address, true)
+  end
+
+  # Disconnect and clear BlueZ's trusted flag, which is what makes bluetoothd
+  # reconnect to the device on its own.
+  def release(address : String) : Nil
+    disconnect
+    set_trusted(address, false)
+  end
+
+  private def set_trusted(address : String, trusted : Bool) : Nil
     adapter = adapter_path || find_adapter
     @adapter_path = adapter
     path = device_path(adapter, address)
     @conn.call(BLUEZ, path, PROPS_IFACE, "Set") do |iter|
       DBus::Encode.string(iter, DEVICE_IFACE)
       DBus::Encode.string(iter, "Trusted")
-      DBus::Encode.variant_bool(iter, true)
+      DBus::Encode.variant_bool(iter, trusted)
     end
   rescue DBus::Error
     # Trusting is an optimization; a failure must not block the connection.

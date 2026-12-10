@@ -5,6 +5,7 @@ class Disto::Transport::Fake < Disto::Transport
   getter written = [] of Tuple(String, Bytes)
   getter subscribed = [] of String
   getter connected_address : String?
+  getter released = [] of String
   property scan_result = [] of Device
   property read_values = {} of String => Bytes
 
@@ -48,6 +49,11 @@ class Disto::Transport::Fake < Disto::Transport
 
   def receive(timeout : Time::Span = 1.second) : Notification?
     @queue.shift?
+  end
+
+  def release(address : String) : Nil
+    @released << address
+    disconnect
   end
 
   def close : Nil

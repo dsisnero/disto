@@ -27,6 +27,16 @@ describe Disto::Client do
     transport.subscribed.should contain(Disto::Protocol::INCLINATION)
   end
 
+  it "releases the device by address, clearing the cached address" do
+    client, transport = fake_client
+    client.connect("AA:BB:CC:DD:EE:FF")
+    client.release
+
+    transport.released.should eq(["AA:BB:CC:DD:EE:FF"])
+    transport.connected_address.should be_nil
+    client.address.should be_nil
+  end
+
   it "sends the official startup sequence, CRLF framed" do
     client, transport = fake_client
     client.connect("AA:BB:CC:DD:EE:FF")

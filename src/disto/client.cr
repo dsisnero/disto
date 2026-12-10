@@ -26,6 +26,7 @@ module Disto
     ]
 
     getter transport : Transport
+    getter address : String?
     getter subscribed = [] of String
     getter subscribe_failures = [] of String
 
@@ -43,8 +44,21 @@ module Disto
     # startup sequence.
     def connect(address : String, timeout : Time::Span = 30.seconds) : Nil
       @transport.connect(address, timeout)
+      @address = address
       @transport.trust(address)
       subscribe_all
+    end
+
+    # Disconnect and release the device so the OS does not reconnect. On BlueZ
+    # this clears the trusted flag; the cached address is forgotten either way.
+    def release : Nil
+      address = @address
+      @address = nil
+      if address
+        @transport.release(address)
+      else
+        @transport.disconnect
+      end
     end
 
     def disconnect : Nil

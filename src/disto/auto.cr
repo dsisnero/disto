@@ -60,6 +60,8 @@ module Disto
     def stop : Nil
       @running = false
       @commands.close
+      client = @mutex.synchronize { @client }
+      client.try &.release
       @transport.close
     rescue
     end

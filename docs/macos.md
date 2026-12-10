@@ -178,9 +178,10 @@ brew install blueutil
 blueutil --disconnect f8:85:5c:59:f6:31
 ```
 
-macOS reconnects within a second while the bond exists, and
-`blueutil --unpair` does **not** remove a connected HID record on macOS 27 —
-so don't fight it; the bridge attaches to the existing link instead.
+`bin/disto disconnect` only drops our GATT link (macOS has no "untrust"
+operation in the bridge), so the HID bond may reconnect straight away;
+`blueutil --unpair` does **not** remove a connected HID record on macOS 27.
+Don't fight it — the bridge attaches to the existing link instead.
 
 ### Device identifiers are UUIDs, not MAC addresses
 CoreBluetooth hides the hardware address. Scans therefore print a
