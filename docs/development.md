@@ -36,15 +36,28 @@ Everything that differs between platforms and models is resolved inside it:
 ```crystal
 require "disto"
 
-Disto.open.tap do |disto|          # discovers the nearest DISTO
+# Block form: connects, yields, always releases in an ensure block.
+Disto.open do |disto|              # discovers the nearest DISTO
   disto.model                      # "X4-1" (or nil)
   disto.profile                    # Disto::Profile, dialect + capabilities
   disto.battery                    # UInt8?
   disto.measure.format             # "0.694 m · tilt -0.51°"
   disto.stream(2.seconds) { |r| puts r.format }
-  disto.close
+end                                # released: GATT link dropped
+
+# Long-lived form: the caller owns the lifetime.
+disto = Disto.open
+begin
+  puts disto.measure.format
+ensure
+  disto.release
 end
 ```
+
+`release` (`Session#release` / `Client#release`) disconnects and asks the
+platform to stop reconnecting: on BlueZ it clears the trusted flag, on
+macOS/Windows it drops our GATT link while the OS bond (a possible HID
+keyboard link) stays. The CLI equivalent is `bin/disto disconnect`.
 
 Rules for changes in this area:
 

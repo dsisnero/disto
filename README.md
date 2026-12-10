@@ -322,14 +322,23 @@ dialect (D-series letters vs X-series `raiseEvent`) and the packet layout
 ```crystal
 require "disto"
 
-Disto.open.tap do |disto|                 # discovers the nearest DISTO
+# Block form: connects, yields, and always releases the device afterwards
+# (disconnect, and on BlueZ clear the trusted flag) even if the block raises.
+Disto.open do |disto|
   puts disto.model                        # "X4-1"
   puts disto.profile                      # "X4-1 (modern protocol)"
   puts disto.battery                      # 87
   puts disto.measure.format               # "0.694 m · tilt -0.51°"
   puts disto.measure.tilt                 # -0.51 (degrees) or nil
   puts disto.measure.format(Disto::Formatter.new(Disto::Units::Millimetres, 1))
-  disto.close
+end
+
+# Long-lived form: you own the lifetime.
+disto = Disto.open                       # or Disto.open("83bfe968-...")
+begin
+  puts disto.measure.format
+ensure
+  disto.release                          # disconnect + stop auto-reconnect
 end
 
 # One shot
@@ -340,6 +349,15 @@ Disto.measure.format                     # "0.694 m · tilt -0.51°"
 Disto.open("83bfe968-6118-b251-e489-8e06aca8f373")
 Disto.open("AA:BB:CC:DD:EE:FF", family: Disto::Profile::Family::Legacy)
 ```
+
+`release` is the "hand the device back" operation:
+
+| Platform | `release` |
+|----------|-----------|
+| Linux (BlueZ) | disconnect and clear the trusted flag, so `bluetoothd` stops reconnecting |
+| macOS / Windows | disconnect our GATT link; the OS owns the bond, so a system keyboard/HID bond can remain (see [docs/macos.md](docs/macos.md)) |
+
+The CLI equivalent is `bin/disto disconnect [--auto] [ADDRESS]`.
 
 Everything a device cannot do is `nil` or an explicit error, never a fake zero:
 

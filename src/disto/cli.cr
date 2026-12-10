@@ -309,8 +309,7 @@ module Disto::CLI
     formatter = formatter_from(argv)
     auto = !argv.delete("--auto").nil?
     family = family_from(argv)
-    session = open_session(optional_address(argv, auto), family)
-    begin
+    with_session(optional_address(argv, auto), family) do |session|
       puts "model:        #{session.model || "unknown"}"
       puts "manufacturer: #{session.manufacturer || "unknown"}"
       puts "protocol:     #{session.profile}"
@@ -323,8 +322,6 @@ module Disto::CLI
       if reading = safe { session.read_reading }
         puts "measurement:  #{reading.format(formatter)}"
       end
-    ensure
-      session.close
     end
   end
 
@@ -410,8 +407,7 @@ module Disto::CLI
     family = family_from(argv)
     address = optional_address(argv, auto)
     command = argv.shift?
-    session = open_session(address, family)
-    begin
+    with_session(address, family) do |session|
       reading = if command
                   session.send(command)
                   session.reading(15.seconds)
@@ -424,8 +420,6 @@ module Disto::CLI
         STDERR.puts "no measurement received from #{session.display_model}"
         exit 1
       end
-    ensure
-      session.close
     end
   end
 
@@ -452,11 +446,13 @@ module Disto::CLI
     end
   end
 
-  # Connect through the public API (`Disto::Session`), printing progress the
-  # way `connect` does. This is the path that hides transport and dialect
-  # differences; the raw `Client` is only used by the diagnostic commands.
-  private def self.open_session(address : String?,
-                                family : Disto::Profile::Family?) : Disto::Session
+  # Connect through the public API (`Disto::Session`), print progress the way
+  # `connect` does, and always release the device when the block returns. This
+  # is the path that hides transport and dialect differences; the raw `Client`
+  # is only used by the diagnostic commands.
+  private def self.with_session(address : String?,
+                                family : Disto::Profile::Family?,
+                                & : Disto::Session ->) : Nil
     transport = new_transport
     hinted = address
     unless hinted
@@ -472,9 +468,10 @@ module Disto::CLI
       end
     end
     print "connecting to #{hinted}... "
-    session = Disto::Session.open(hinted, transport, family)
-    puts "ok (#{session.profile})"
-    session
+    Disto::Session.open(hinted, transport, family) do |session|
+      puts "ok (#{session.profile})"
+      yield session
+    end
   end
 
   # Parse `--family legacy|modern|unknown` or the `--legacy` shorthand.

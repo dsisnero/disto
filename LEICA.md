@@ -183,8 +183,7 @@ for D1/D110 units whose model name is unreadable.
 ### Firmware update changed the X4-1's BLE profile (2026-12-10)
 
 After the user applied the latest firmware, the same physical unit
-(“DISTO X4 0740471”) reports **`X3-1`** on `010c` and exposes the **X3 GATT
-table**:
+(“DISTO X4 0740471”) exposes the **X3 GATT table**:
 
 ```text
 3ab10100 service now contains only:
@@ -197,7 +196,12 @@ table**:
 The scalar `0101`–`0109` characteristics are gone, so:
 - commands go to `0120` only (`0109` no longer exists);
 - the legacy scalar path cannot be used on this firmware;
-- `Disto::Profile` resolves `X3-1` to the modern dialect, which is correct.
+- `Disto::Profile` resolves the modern dialect, which is correct.
+
+`010c` is **not stable**: the same unit returned `X3-1` in one session and
+`X4-1` in the next, with the identical GATT table and identical behavior.
+Treat the model string as a hint, not an identity; classify on the dialect
+(`Profile`) rather than on the exact model string.
 
 Three behavioral findings from that firmware (all now encoded in `Profile` /
 `Session`):

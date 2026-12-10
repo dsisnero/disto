@@ -52,14 +52,30 @@ module Disto
     Session.open(id, transport, family, timeout, scan_timeout)
   end
 
-  # Connect, take one measurement, disconnect. The one-liner form of
-  # `Disto.open(...).measure`.
+  # Connect, yield the session, and always release the device afterwards.
+  #
+  # ```
+  # Disto.open do |disto|
+  #   puts disto.model
+  #   puts disto.measure.format
+  # end
+  # ```
+  def self.open(id : String? = nil, transport : Transport? = nil,
+                family : Profile::Family? = nil,
+                timeout : Time::Span = 30.seconds,
+                scan_timeout : Time::Span = 10.seconds,
+                & : Session ->) : Nil
+    Session.open(id, transport, family, timeout, scan_timeout) { |session| yield session }
+  end
+
+  # Connect, take one measurement, release. The one-liner form of
+  # `Disto.open(...) { |disto| disto.measure }`.
   def self.measure(id : String? = nil, timeout : Time::Span = 30.seconds) : Reading
     session = open(id, timeout: timeout)
     begin
       session.measure
     ensure
-      session.close
+      session.release
     end
   end
 end

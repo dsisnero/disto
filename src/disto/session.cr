@@ -81,6 +81,27 @@ module Disto
       transport.find(timeout, name_prefix)
     end
 
+    # Connect, yield the session, then always release the device.
+    #
+    # ```
+    # Disto.open do |disto|
+    #   puts disto.measure.format
+    # end # disconnected and released even if the block raises
+    # ```
+    def self.open(id : String? = nil, transport : Transport? = nil,
+                  family : Profile::Family? = nil,
+                  timeout : Time::Span = 30.seconds,
+                  scan_timeout : Time::Span = 10.seconds,
+                  name_prefix : String = "DISTO",
+                  & : Session ->) : Nil
+      session = open(id, transport, family, timeout, scan_timeout, name_prefix)
+      begin
+        yield session
+      ensure
+        session.release
+      end
+    end
+
     def initialize(@transport : Transport, @id : String, @device : Device?,
                    @family : Profile::Family? = nil)
       @profile = Profile.for_model(nil)
@@ -252,6 +273,18 @@ module Disto
 
     def close : Nil
       @transport.close
+    end
+
+    # Disconnect and ask the platform to stop reconnecting, so the DISTO is
+    # free for another central. Linux/BlueZ also clears the trusted flag;
+    # on macOS/Windows the OS owns the bond, so only our GATT link is dropped
+    # (a system HID/keyboard bond stays until the user forgets the device).
+    #
+    # Safe to call more than once.
+    def release : Nil
+      @transport.release(@id)
+    rescue
+      # Releasing an already-closed link is not an error.
     end
 
     def disconnect : Nil

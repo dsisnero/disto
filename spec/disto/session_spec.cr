@@ -138,6 +138,48 @@ describe Disto::Session do
     end
   end
 
+  describe "release" do
+    it "releases the device on #release" do
+      session, transport = fake_session("X4-1")
+      session.release
+
+      transport.released.should eq(["AA:BB:CC:DD:EE:FF"])
+      transport.connected_address.should be_nil
+    end
+
+    it "is safe to release twice" do
+      session, _transport = fake_session("X4-1")
+      session.release
+      session.release # must not raise
+    end
+
+    it "releases when the block form returns" do
+      transport = Disto::Transport::Fake.new
+      transport.read_values[Disto::Protocol::MODEL_NAME] = "X4-1".to_slice
+
+      model = nil
+      Disto::Session.open("AA:BB:CC:DD:EE:FF", transport) do |session|
+        model = session.model
+        transport.connected_address.should eq("AA:BB:CC:DD:EE:FF")
+      end
+
+      model.should eq("X4-1")
+      transport.released.should eq(["AA:BB:CC:DD:EE:FF"])
+      transport.connected_address.should be_nil
+    end
+
+    it "releases when the block raises" do
+      transport = Disto::Transport::Fake.new
+
+      expect_raises(Exception, "boom") do
+        Disto::Session.open("AA:BB:CC:DD:EE:FF", transport) { raise "boom" }
+      end
+
+      transport.released.should eq(["AA:BB:CC:DD:EE:FF"])
+      transport.connected_address.should be_nil
+    end
+  end
+
   describe "discovery and lifecycle" do
     it "connects to the strongest DISTO when no identifier is given" do
       transport = Disto::Transport::Fake.new

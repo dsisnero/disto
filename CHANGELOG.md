@@ -32,6 +32,11 @@ All notable changes to this project are documented here. The format follows
   - `Disto::Session` adds `measure`, `measure?`, `reading`, `read_reading`,
     `stream`, `laser`, `send`, `model`, `battery`, `manufacturer`,
     `subscribed`; `laser` raises `Disto::Unsupported` where hardware has none.
+  - Block form `Disto.open { |session| ... }` / `Disto::Session.open { }`:
+    connects, yields, and **always releases in an `ensure` block** (also when
+    the block raises), so the CLI and scripts never leave the DISTO connected.
+  - `Disto::Session#release`: disconnect plus platform release (BlueZ clears
+    the trusted flag; macOS/Windows drop the GATT link, the OS bond stays).
   - `Disto::Transport.default` is the single transport factory
     (`DISTO_TRANSPORT` still overrides).
   - `examples/measure.cr` + `make example`.

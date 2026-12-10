@@ -28,7 +28,10 @@ metres = Disto::Formatter.new(Disto::Units::Metres, 3)
 # `Disto.open` picks the transport for this platform, discovers the nearest
 # DISTO when no identifier is given, reads its model, and applies the right
 # command dialect (D-series letters or X-series `raiseEvent`).
-Disto.open.tap do |disto|
+#
+# The block form always releases the device afterwards — even if the block
+# raises — so the DISTO is disconnected and free for another central.
+Disto.open do |disto|
   puts "model:        #{disto.display_model}"
   puts "protocol:     #{disto.profile}"
   puts "manufacturer: #{disto.manufacturer || "unknown"}"
@@ -70,6 +73,10 @@ Disto.open.tap do |disto|
   # the DISTO's measure key while this runs.
   puts "streaming for two idle seconds (press the DISTO's measure key)..."
   disto.stream(2.seconds) { |item| puts "  #{item.format(metres)}" }
-
-  disto.close
 end
+
+# The block has returned: `Disto.open` released the DISTO in an `ensure` block,
+# so the GATT link is gone (Linux also clears BlueZ's trusted flag). If you need
+# the session to outlive the block, use the non-block form and call `#release`
+# yourself when done.
+puts "released"

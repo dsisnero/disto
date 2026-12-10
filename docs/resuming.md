@@ -10,8 +10,11 @@ back to a known-good state.
   (Linux/BlueZ, macOS/CoreBluetooth, Windows/WinRT); `make build-bluez` keeps a
   Rust-free BlueZ path. `Disto.open` / `Disto::Session` hide the transport,
   identifier format (MAC vs UUID), device dialect (`Disto::Profile`) and packet
-  layout (`Disto::Reading`). Hardware-verified on macOS 27.0.1 arm64 with the
-  X4-1 unit: `scan`, `info`, `probe`, `measure`, `stream` and `make example`.
+  layout (`Disto::Reading`). `Disto.open { |disto| ... }` always releases the
+  device in an `ensure` block, and `Session#release` / `bin/disto disconnect`
+  hand it back explicitly. Hardware-verified on macOS 27.0.1 arm64 with the
+  X4-1 unit: `scan`, `info`, `probe`, `measure`, `stream`, `disconnect` and
+  `make example`.
 - **Next up:**
   1. Re-verify on Linux: `make lint test build` plus `bin/disto scan`/`info`
      (btleplug over BlueZ) and the same through `DISTO_TRANSPORT=bluez`. The
@@ -42,14 +45,15 @@ back to a known-good state.
   `make example` pass on macOS 27.0.1 (arm64) after `make clean-native`; the
   Linux gates last passed before the session-API change and the btleplug
   default switch, so re-run them.
-- **Device notes:** the unit is a DISTO X4-1, but the **latest firmware reports
-  `X3-1` on `010c`** and exposes only the X3 GATT table (`010c`, `010d`,
-  `010f`, `0110`–`0112`, `0120`–`0122`; no `0101`–`0109`). It needs the OS bond
-  on macOS (which also keeps a HID link open — the bridge attaches to it) and
-  `AUTH ENCRYPT` on Linux. Commands are ASCII + CRLF on `0120`, replies on
-  `0121`/`0122`, measurements on `010d`. Subscribe `0121` *before* writing, put
-  the unit in app mode (`300`) *before* enabling reporting (`100`). See
-  `LEICA.md`.
+- **Device notes:** the unit is a DISTO X4-1. Its latest firmware exposes only
+  the X3 GATT table (`010c`, `010d`, `010f`, `0110`–`0112`, `0120`–`0122`; no
+  `0101`–`0109`), and its `010c` string has been observed as both `X4-1` and
+  `X3-1` on the same unit — classify by dialect, not by model string. It needs
+  the OS bond on macOS (which also keeps a HID link open — the bridge attaches
+  to it) and `AUTH ENCRYPT` on Linux. Commands are ASCII + CRLF on `0120`,
+  replies on `0121`/`0122`, measurements on `010d`. Subscribe `0121` *before*
+  writing, put the unit in app mode (`300`) *before* enabling reporting
+  (`100`). See `LEICA.md`.
 
 ## 1. Read state
 
